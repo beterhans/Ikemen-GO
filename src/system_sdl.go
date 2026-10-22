@@ -18,6 +18,7 @@ type Window struct {
 	closeflag       bool
 	focused         bool
 	renderingPaused bool // for Android Activity resume behavior
+	rendererReady   bool // set once the renderer is fully initialized; guards spurious early WINDOWEVENT_EXPOSED
 }
 
 func (s *System) newWindow(w, h int) (*Window, error) {
@@ -166,6 +167,7 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 		closeflag:       false,
 		focused:         true,
 		renderingPaused: false,
+		rendererReady:   false,
 	}, nil
 }
 
@@ -444,10 +446,13 @@ func (w *Window) pollEvents() {
 		case sdl.WindowEvent:
 			switch t.Event {
 			case sdl.WINDOWEVENT_EXPOSED:
-				renderName := gfx.GetName()
-				if renderName == "OpenGL 3.3" {
-					gfx.EndFrame()
-					w.SwapBuffers()
+				// Ignore spurious early exposure events before the renderer is ready.
+				if w.rendererReady {
+					renderName := gfx.GetName()
+					if renderName == "OpenGL 3.3" {
+						gfx.EndFrame()
+						w.SwapBuffers()
+					}
 				}
 			case sdl.WINDOWEVENT_CLOSE:
 				w.closeflag = true
