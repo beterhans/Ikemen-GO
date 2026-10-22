@@ -31,7 +31,9 @@ Ready-to-use builds are available in the [releases section](https://github.com/i
 A GPU supporting OpenGL 3.3, OpenGL ES 3.2 or Vulkan is required.
 
 > Windows 7/8 and 32-bit Windows are no longer supported; use an older release if
-> you need them. Intel macOS builds are not currently published.
+> you need them. Intel macOS (x86_64) builds are provided by this fork — they use
+> Vulkan 1.3 via bundled MoltenVK, since Apple's deprecated Intel OpenGL driver is
+> buggy; fresh configs on macOS default to Vulkan 1.3 automatically.
 
 ## Running
 Download the ZIP archive that matches your operating system and extract its contents to your preferred location.
