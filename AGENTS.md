@@ -69,3 +69,21 @@ in this engine (verified) — use `dummyslot` instead.
   `2` = Immediate (fast boot; assets stream in the background).
   The fork's shipped default is **2** (`src/resources/defaultConfig.ini`);
   existing `config.ini` files keep their own value.
+
+## Tool: add characters/stages to select.def
+```sh
+bash build/add_to_select.sh [GAME_DIR] [--apply|--dry-run|-n] [--addalldef]
+```
+- Validates the entries already in `select.def` against `chars/` + `stages/`
+  (missing files are listed and you're asked whether to remove them).
+- Adds new content, grouped by the top folder (author / game):
+  - **characters** — `; <author> characters` header, with a `skiprow` between
+    groups; a valid char def has `name =` and `st =`; by default only the def
+    matching the folder name is added (use `--addalldef` for all of them).
+  - **stages** — `; <folder> stages` header; a valid stage def has `name =`;
+    versions of the same stage are de-duplicated (best first:
+    TrueHD `zoomin<=0.8` > HD `localcoord 16:9`/`4:3` > LowD > HiRes), each
+    tagged `;Tag <class>[, <ratio>]`.
+- **Dry-run by default**; `--apply` writes (and keeps a `select.def.bak`).
+  Reads are safe; it never deletes files, only edits `select.def`.
+- Default `GAME_DIR` = `../Ikemen_GO_game`.
