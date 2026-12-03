@@ -87,4 +87,6 @@ bash build/add_to_select.sh [GAME_DIR] [--apply|--dry-run|-n] [--addalldef]
   - groups with no author/folder (`(root)`) are listed **last**.
 - **Dry-run by default**; `--apply` writes (and keeps a `select.def.bak`).
   Reads are safe; it never deletes files, only edits `select.def`.
-- Default `GAME_DIR` = `../Ikemen_GO_game`.
+- Default `GAME_DIR`: the script's **own folder** if the script is placed inside
+  a game folder (e.g. a copy named `add_to_select.command` you double-click),
+  otherwise `../Ikemen_GO_game`.

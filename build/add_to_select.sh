@@ -36,7 +36,17 @@
 
 set -eo pipefail
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+# Default game folder:
+#  - if this script lives inside a game folder (a copy placed there as e.g.
+#    add_to_select.command), use that folder;
+#  - otherwise (script in <repo>/build) use ../Ikemen_GO_game.
+if [ -f "$SCRIPT_DIR/data/select.def" ] && [ -d "$SCRIPT_DIR/chars" ] && [ -d "$SCRIPT_DIR/stages" ]; then
+	DEFAULT_GAME="$SCRIPT_DIR"
+else
+	DEFAULT_GAME="$REPO_ROOT/../Ikemen_GO_game"
+fi
 
 GAME_DIR=""
 APPLY=0
@@ -55,7 +65,7 @@ for arg in "$@"; do
 		*)            GAME_DIR="$arg" ;;
 	esac
 done
-[ -n "$GAME_DIR" ] || GAME_DIR="$REPO_ROOT/../Ikemen_GO_game"
+[ -n "$GAME_DIR" ] || GAME_DIR="$DEFAULT_GAME"
 
 if [ "$USE_COLOR" -eq 1 ] && [ -t 1 ]; then
 	C_RED=$'\033[31m'; C_GRN=$'\033[32m'; C_YEL=$'\033[33m'; C_DIM=$'\033[2m'; C_OFF=$'\033[0m'
