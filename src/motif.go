@@ -665,6 +665,12 @@ type SelectInfoProperties struct {
 	FadeOut              FadeProperties `ini:"fadeout"`
 	Rows                 int32          `ini:"rows" default:"2"`
 	Columns              int32          `ini:"columns" default:"5"`
+	// Scrollable character grid: rows/columns above are the visible viewport;
+	// totalrows/totalcols are the full (scrollable) grid size. 0 => same as rows/columns.
+	TotalRows int32  `ini:"totalrows" default:"0"`
+	TotalCols int32  `ini:"totalcols" default:"0"`
+	// scroll: "none" (default), "vertical", "horizontal" or "both".
+	Scroll               string         `ini:"scroll" default:"none"`
 	Wrapping             bool           `ini:"wrapping"`
 	Pos                  [2]float32     `ini:"pos"`
 	ShowEmptyBoxes       bool           `ini:"showemptyboxes"`

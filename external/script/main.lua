@@ -1513,6 +1513,21 @@ local section = 0
 local row = 0
 local slot = false
 local csCell = 0
+
+-- Scrollable grid: rows/columns are the visible viewport, totalrows/totalcols
+-- are the full (scrollable) grid size. 0 / missing => same as rows/columns.
+local selTotalRows = tonumber(motif.select_info.totalrows) or 0
+local selTotalCols = tonumber(motif.select_info.totalcols) or 0
+if selTotalRows < 1 then selTotalRows = motif.select_info.rows end
+if selTotalCols < 1 then selTotalCols = motif.select_info.columns end
+-- the total grid can never be smaller than the visible viewport
+if selTotalRows < motif.select_info.rows then selTotalRows = motif.select_info.rows end
+if selTotalCols < motif.select_info.columns then selTotalCols = motif.select_info.columns end
+local selScrollDir = tostring(motif.select_info.scroll or 'none'):lower()
+if selScrollDir ~= 'vertical' and selScrollDir ~= 'horizontal' and selScrollDir ~= 'both' then
+	selScrollDir = 'none'
+end
+
 local content = main.f_fileRead(motif.files.select)
 content = content:gsub('([^\r\n;]*)%s*;[^\r\n]*', '%1')
 content = content:gsub('\n%s*\n', '\n')
@@ -1580,14 +1595,14 @@ for line in content:gmatch('[^\r\n]+') do
 	elseif lineCase:match('^%s*%[%w+%]$') then
 		section = -1
 	elseif section == 1 then --[Characters]
-		local csCol = (csCell % motif.select_info.columns) + 1
-		local csRow = math.floor(csCell / motif.select_info.columns) + 1
+		local csCol = (csCell % selTotalCols) + 1
+		local csRow = math.floor(csCell / selTotalCols) + 1
 		local cellKey = (csCol - 1) .. '-' .. (csRow - 1)
 		while not slot and motif.select_info.cell[cellKey] ~= nil and motif.select_info.cell[cellKey].skip do
 			main.f_addChar('skipslot', true, true, false, line)
 			csCell = csCell + 1
-			csCol = (csCell % motif.select_info.columns) + 1
-			csRow = math.floor(csCell / motif.select_info.columns) + 1
+			csCol = (csCell % selTotalCols) + 1
+			csRow = math.floor(csCell / selTotalCols) + 1
 			cellKey = (csCol - 1) .. '-' .. (csRow - 1)
 		end
 		if lineCase:match(',%s*exclude%s*=%s*1') then --character should be added after all slots are filled
@@ -1680,7 +1695,22 @@ for k, v in ipairs(main.t_selStoryMode) do
 end
 
 --add excluded characters once all slots are filled
-for i = #main.t_selGrid, motif.select_info.rows * motif.select_info.columns - 1 do
+-- Scrollable grid: enlarge the total grid if select.def defines more slots than
+-- the configured total (so every slot stays reachable), then store the totals.
+if selScrollDir == 'none' then
+	selTotalRows = motif.select_info.rows
+	selTotalCols = motif.select_info.columns
+elseif #main.t_selGrid > selTotalRows * selTotalCols then
+	if selScrollDir == 'horizontal' then
+		selTotalCols = math.max(selTotalCols, math.ceil(#main.t_selGrid / selTotalRows))
+	else
+		selTotalRows = math.max(selTotalRows, math.ceil(#main.t_selGrid / selTotalCols))
+	end
+end
+main.selTotalRows = selTotalRows
+main.selTotalCols = selTotalCols
+main.selScrollDir = selScrollDir
+for i = #main.t_selGrid, main.selTotalRows * main.selTotalCols - 1 do
 	table.insert(main.t_selChars, {})
 	table.insert(main.t_selGrid, {['chars'] = {}, ['slot'] = 1})
 	addChar('dummyslot') --Must match Select.AddChar() in system.go

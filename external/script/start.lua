@@ -982,11 +982,11 @@ function start.f_cellMovement(selX, selY, cmd, side, snd, dir)
 	local tmpY = selY
 	local found = false
 	if getInput(cmd, motif.select_info.cell.up.key) or dir == 'U' then
-		for i = 1, motif.select_info.rows do
+		for i = 1, start.selTotalRows do
 			selY = selY - 1
 			if selY < 0 then
 				if motif.select_info.wrapping or dir ~= nil then
-					selY = motif.select_info.rows - 1
+					selY = start.selTotalRows - 1
 				else
 					selY = tmpY
 				end
@@ -1003,9 +1003,9 @@ function start.f_cellMovement(selX, selY, cmd, side, snd, dir)
 			end
 		end
 	elseif getInput(cmd, motif.select_info.cell.down.key) or dir == 'D' then
-		for i = 1, motif.select_info.rows do
+		for i = 1, start.selTotalRows do
 			selY = selY + 1
-			if selY >= motif.select_info.rows then
+			if selY >= start.selTotalRows then
 				if motif.select_info.wrapping or dir ~= nil then
 					selY = 0
 				else
@@ -1027,11 +1027,11 @@ function start.f_cellMovement(selX, selY, cmd, side, snd, dir)
 		if dir ~= nil then
 			found, selX = start.f_searchEmptyBoxes(selX, selY, side, -1)
 		else
-			for i = 1, motif.select_info.columns do
+			for i = 1, start.selTotalCols do
 				selX = selX - 1
 				if selX < 0 then
 					if motif.select_info.wrapping then
-						selX = motif.select_info.columns - 1
+						selX = start.selTotalCols - 1
 					else
 						selX = tmpX
 					end
@@ -1045,9 +1045,9 @@ function start.f_cellMovement(selX, selY, cmd, side, snd, dir)
 		if dir ~= nil then
 			found, selX = start.f_searchEmptyBoxes(selX, selY, side, 1)
 		else
-			for i = 1, motif.select_info.columns do
+			for i = 1, start.selTotalCols do
 				selX = selX + 1
-				if selX >= motif.select_info.columns then
+				if selX >= start.selTotalCols then
 					if motif.select_info.wrapping then
 						selX = 0
 					else
@@ -1073,7 +1073,7 @@ function start.f_searchEmptyBoxes(x, y, side, direction)
 	if direction > 0 then --right
 		while true do
 			x = x + 1
-			if x >= motif.select_info.columns then
+			if x >= start.selTotalCols then
 				return false, 0
 			elseif start.t_grid[y + 1][x + 1].skip ~= 1 and start.t_grid[y + 1][x + 1].char ~= nil and (start.t_grid[y + 1][x + 1].char == 'randomselect' or not t_reservedChars[side][start.t_grid[y + 1][x + 1].char_ref]) and start.t_grid[y + 1][x + 1].hidden ~= 2 then
 				return true, x
@@ -1083,7 +1083,7 @@ function start.f_searchEmptyBoxes(x, y, side, direction)
 		while true do
 			x = x - 1
 			if x < 0 then
-				return false, motif.select_info.columns - 1
+				return false, start.selTotalCols - 1
 			elseif start.t_grid[y + 1][x + 1].skip ~= 1 and start.t_grid[y + 1][x + 1].char ~= nil and (start.t_grid[y + 1][x + 1].char == 'randomselect' or not t_reservedChars[side][start.t_grid[y + 1][x + 1].char_ref]) and start.t_grid[y + 1][x + 1].hidden ~= 2 then
 				return true, x
 			end
@@ -1213,6 +1213,57 @@ function getCellTransform(col, row, paramName, default)
 	return default
 end
 
+--returns true when the given axis may scroll with the current scrollDir
+function start.f_canScroll(axis)
+	local dir = start.scrollDir or 'none'
+	if dir == 'both' then
+		return true
+	end
+	return dir == axis
+end
+
+--recomputes the viewport offset so every active cursor stays visible, then clamps
+function start.f_updateScroll()
+	local vrows = motif.select_info.rows
+	local vcols = motif.select_info.columns
+	local totalRows = start.selTotalRows or vrows
+	local totalCols = start.selTotalCols or vcols
+	-- axes that cannot scroll stay pinned at 0
+	if not start.f_canScroll('vertical') then
+		start.scrollRow = 0
+	end
+	if not start.f_canScroll('horizontal') then
+		start.scrollCol = 0
+	end
+	-- keep each active cursor inside the viewport
+	for pn = 1, #start.c do
+		local c = start.c[pn]
+		if c ~= nil and c.cell ~= nil and c.cell >= 0 and c.selX ~= nil and c.selY ~= nil then
+			if start.f_canScroll('vertical') then
+				if c.selY < start.scrollRow then
+					start.scrollRow = c.selY
+				elseif c.selY >= start.scrollRow + vrows then
+					start.scrollRow = c.selY - vrows + 1
+				end
+			end
+			if start.f_canScroll('horizontal') then
+				if c.selX < start.scrollCol then
+					start.scrollCol = c.selX
+				elseif c.selX >= start.scrollCol + vcols then
+					start.scrollCol = c.selX - vcols + 1
+				end
+			end
+		end
+	end
+	-- clamp to the valid range
+	local maxRow = math.max(0, totalRows - vrows)
+	local maxCol = math.max(0, totalCols - vcols)
+	if start.scrollRow < 0 then start.scrollRow = 0 end
+	if start.scrollRow > maxRow then start.scrollRow = maxRow end
+	if start.scrollCol < 0 then start.scrollCol = 0 end
+	if start.scrollCol > maxCol then start.scrollCol = maxCol end
+end
+
 --draw cursor
 function start.f_drawCursor(pn, x, y, param, done)
 	local pData = start.f_getCursorData(pn)
@@ -1228,14 +1279,17 @@ function start.f_drawCursor(pn, x, y, param, done)
 	if not done then
 		cd.snap = cd.snap or false -- only used by active cursors
 	end
-	-- calculate target cell coordinates using the pre-calculated grid
-	local cellData = start.t_grid[y + 1] and start.t_grid[y + 1][x + 1]
-	local baseX, baseY
-	if cellData then
-		-- cellData already includes all spacing and offsets
-		baseX = motif.select_info.pos[1] + cellData.x
-		baseY = motif.select_info.pos[2] + cellData.y
+	-- Map the cursor's logical cell to its fixed viewport position. Geometry and
+	-- transforms use viewport coordinates so the grid shape never changes.
+	local vx = x - (start.scrollCol or 0)
+	local vy = y - (start.scrollRow or 0)
+	local cellData = start.t_gridView[vy + 1] and start.t_gridView[vy + 1][vx + 1]
+	if cellData == nil then
+		return -- cell is outside the visible viewport
 	end
+	local baseX, baseY
+	baseX = motif.select_info.pos[1] + cellData.x
+	baseY = motif.select_info.pos[2] + cellData.y
 	-- initialization or snap: set cursor directly
 	if not cd.init or done or cd.snap then
 		for i = 1, 2 do
@@ -1274,21 +1328,21 @@ function start.f_drawCursor(pn, x, y, param, done)
 	cd.currentPos[2] = cd.targetPos[2] + cd.slideOffset[2]
 	-- draw
 	local params = pData.cursor[param].default
-	local key = x .. '-' .. y
+	local key = vx .. '-' .. vy
 	if pData.cursor[param][key] ~= nil then
 		params = pData.cursor[param][key]
 	end
 	local a = params.AnimData
-	animSetFacing(a, getCellFacing(params.facing, x, y))
-	local scale = getCellTransform(x, y, "scale", params.scale)
+	animSetFacing(a, getCellFacing(params.facing, vx, vy))
+	local scale = getCellTransform(vx, vy, "scale", params.scale)
 	animSetScale(a, scale[1], scale[2])
-	animSetXShear(a, getCellTransform(x, y, "xshear", params.xshear))
-	animSetAngle(a, getCellTransform(x, y, "angle", params.angle))
-	animSetXAngle(a, getCellTransform(x, y, "xangle", params.xangle))
-	animSetYAngle(a, getCellTransform(x, y, "yangle", params.yangle))
-	animSetProjection(a, getCellTransform(x, y, "projection", params.projection))
-	animSetFocalLength(a, getCellTransform(x, y, "focallength", params.focallength))
-	main.f_animPosDraw(a, cd.currentPos[1], cd.currentPos[2], getCellFacing(params.facing, x, y))
+	animSetXShear(a, getCellTransform(vx, vy, "xshear", params.xshear))
+	animSetAngle(a, getCellTransform(vx, vy, "angle", params.angle))
+	animSetXAngle(a, getCellTransform(vx, vy, "xangle", params.xangle))
+	animSetYAngle(a, getCellTransform(vx, vy, "yangle", params.yangle))
+	animSetProjection(a, getCellTransform(vx, vy, "projection", params.projection))
+	animSetFocalLength(a, getCellTransform(vx, vy, "focallength", params.focallength))
+	main.f_animPosDraw(a, cd.currentPos[1], cd.currentPos[2], getCellFacing(params.facing, vx, vy))
 end
 
 -- snaps the cursor instantly to its target cell
@@ -1301,8 +1355,8 @@ end
 --returns t_selChars table out of cell number
 function start.f_selGrid(cell, slot)
 	if main.t_selGrid[cell] == nil or #main.t_selGrid[cell].chars == 0 then
-		local csCol = ((cell - 1) % motif.select_info.columns) + 1
-		local csRow = math.floor((cell - 1) / motif.select_info.columns) + 1
+		local csCol = ((cell - 1) % start.selTotalCols) + 1
+		local csRow = math.floor((cell - 1) / start.selTotalCols) + 1
 		local cellCfg = motif.select_info.cell[(csCol - 1) .. '-' .. (csRow - 1)]
 		if cellCfg ~= nil and cellCfg.skip then
 			return {skip = 1}
@@ -1567,14 +1621,20 @@ function start.f_slotSelected(cell, side, cmd, player, x, y)
 end
 
 --generate start.t_grid table, assign row and cell to main.t_selChars
-local cnt = motif.select_info.columns + 1
+-- Scrollable grid config (set by main.lua after parsing select.def)
+start.selTotalRows = (main.selTotalRows and main.selTotalRows > 0) and main.selTotalRows or motif.select_info.rows
+start.selTotalCols = (main.selTotalCols and main.selTotalCols > 0) and main.selTotalCols or motif.select_info.columns
+start.scrollDir = main.selScrollDir or 'none'
+start.scrollRow = 0
+start.scrollCol = 0
+local cnt = start.selTotalCols + 1
 local row = 1
 local col = 0
 start.t_grid = {[row] = {}}
-for i = 1, motif.select_info.rows * motif.select_info.columns do
+for i = 1, start.selTotalRows * start.selTotalCols do
 	if i == cnt then
 		row = row + 1
-		cnt = cnt + motif.select_info.columns
+		cnt = cnt + start.selTotalCols
 		start.t_grid[row] = {}
 	end
 	col = #start.t_grid[row] + 1
@@ -1596,6 +1656,21 @@ for i = 1, motif.select_info.rows * motif.select_info.columns do
 	local overrideSkip = getCellSkip(col - 1, row - 1)
 	if start.f_selGrid(i).skip == 1 or overrideSkip then
 		start.t_grid[row][col].skip = 1
+	end
+end
+-- Fixed viewport geometry (visible cells always the same shape).
+-- Geometry/transforms are based on the VIEWPORT position so scrolling never
+-- changes the grid's look; only the content of each visible cell changes.
+start.t_gridView = {}
+for vr = 1, motif.select_info.rows do
+	start.t_gridView[vr] = {}
+	for vc = 1, motif.select_info.columns do
+		local cell_spacing = getCellSpacing(vc - 1, vr - 1)
+		local cell_offset = getCellOffset(vc - 1, vr - 1)
+		start.t_gridView[vr][vc] = {
+			x = (vc - 1) * (motif.select_info.cell.size[1] + cell_spacing[1]) + cell_offset[1],
+			y = (vr - 1) * (motif.select_info.cell.size[2] + cell_spacing[2]) + cell_offset[2]
+		}
 	end
 end
 if gameOption('Debug.DumpLuaTables') then main.f_printTable(start.t_grid, 'debug/t_grid.txt') end
@@ -1894,7 +1969,7 @@ function start.f_selectReset(hardReset, preserveProgress)
 	local col = 1
 	local row = 1
 	for i = 1, #main.t_selGrid do
-		if i > motif.select_info.columns * row then
+		if i > start.selTotalCols * row then
 			row = row + 1
 			col = 1
 		end
@@ -1916,12 +1991,12 @@ function start.f_selectReset(hardReset, preserveProgress)
 		restoreCursor = false
 		--cursor start cell
 		for i = 1, gameOption('Config.Players') do
-			if start.f_getCursorData(i).cursor.startcell[1] < motif.select_info.rows then
+			if start.f_getCursorData(i).cursor.startcell[1] < start.selTotalRows then
 				start.c[i].selY = start.f_getCursorData(i).cursor.startcell[1]
 			else
 				start.c[i].selY = 0
 			end
-			if start.f_getCursorData(i).cursor.startcell[2] < motif.select_info.columns then
+			if start.f_getCursorData(i).cursor.startcell[2] < start.selTotalCols then
 				start.c[i].selX = start.f_getCursorData(i).cursor.startcell[2]
 			else
 				start.c[i].selX = 0
@@ -1930,6 +2005,12 @@ function start.f_selectReset(hardReset, preserveProgress)
 			start.c[i].randCnt = 0
 			start.c[i].randRef = nil
 		end
+	end
+	-- reset the scrollable grid viewport to the top-left
+	start.scrollRow = 0
+	start.scrollCol = 0
+	if start.f_updateScroll ~= nil then
+		start.f_updateScroll()
 	end
 	if stageRandom then
 		stageListNo = 0
@@ -2492,15 +2573,22 @@ end
 
 function start.updateDrawList()
 	local drawList = {}
+	-- Visible cells keep a FIXED shape/transform: the 3-D perspective projection
+	-- is position-dependent, so moving the cells would shear them.  Scrolling only
+	-- changes which logical slot each visible cell shows.
+	local pos = motif.select_info.pos
+	for vr = 1, motif.select_info.rows do
+		for vc = 1, motif.select_info.columns do
+			local logRow = (start.scrollRow or 0) + vr
+			local logCol = (start.scrollCol or 0) + vc
+			if logRow <= start.selTotalRows and logCol <= start.selTotalCols then
+			local cellIndex = (logRow - 1) * start.selTotalCols + logCol
+			local logCell = start.t_grid[logRow][logCol]
+			local t = start.t_gridView[vr][vc]
+			local c = vc - 1
+			local r = vr - 1
 
-	for row = 1, motif.select_info.rows do
-		for col = 1, motif.select_info.columns do
-			local cellIndex = (row - 1) * motif.select_info.columns + col
-			local t = start.t_grid[row][col]
-			local c = col - 1
-			local r = row - 1
-
-			if t.skip ~= 1 then
+			if logCell.skip ~= 1 then
 				local charData = start.f_selGrid(cellIndex)
 				local function getTransforms(base)
 					return {
@@ -2518,16 +2606,16 @@ function start.updateDrawList()
 				if (charData and charData.char ~= nil and (charData.hidden == 0 or charData.hidden == 3)) or motif.select_info.showemptyboxes then
 					local item = getTransforms(motif.select_info.cell.bg)
 					item.anim = motif.select_info.cell.bg.AnimData
-					item.x = motif.select_info.pos[1] + t.x
-					item.y = motif.select_info.pos[2] + t.y
+					item.x = pos[1] + t.x
+					item.y = pos[2] + t.y
 					table.insert(drawList, item)
 				end
 
 				if charData and (charData.char == 'randomselect' or charData.hidden == 3) then
 					local item = getTransforms(motif.select_info.cell.random)
 					item.anim = motif.select_info.cell.random.AnimData
-					item.x = motif.select_info.pos[1] + t.x + motif.select_info.portrait.offset[1]
-					item.y = motif.select_info.pos[2] + t.y + motif.select_info.portrait.offset[2]
+					item.x = pos[1] + t.x + motif.select_info.portrait.offset[1]
+					item.y = pos[2] + t.y + motif.select_info.portrait.offset[2]
 					table.insert(drawList, item)
 				end
 
@@ -2540,8 +2628,8 @@ function start.updateDrawList()
 					end
 					local item = getTransforms(portrait)
 					item.anim = loadingPortrait and portrait.AnimData or charData.cell_data
-					item.x = motif.select_info.pos[1] + t.x
-					item.y = motif.select_info.pos[2] + t.y
+					item.x = pos[1] + t.x
+					item.y = pos[2] + t.y
 					if not loadingPortrait then
 						item.x = item.x + portrait.offset[1]
 						item.y = item.y + portrait.offset[2]
@@ -2568,11 +2656,12 @@ function start.updateDrawList()
 					if hasMultipleChars and hasPortraitAnim(motif.select_info.cell.slot) then
 						local icon = getTransforms(motif.select_info.cell.slot)
 						icon.anim = motif.select_info.cell.slot.AnimData
-						icon.x = motif.select_info.pos[1] + t.x
-						icon.y = motif.select_info.pos[2] + t.y
+						icon.x = pos[1] + t.x
+						icon.y = pos[2] + t.y
 						table.insert(drawList, icon)
 					end
 				end
+			end
 			end
 		end
 	end
@@ -2696,6 +2785,12 @@ function start.f_selectScreen()
 		main.f_preloadTick(4)
 		refreshActiveFacePortraits()
 		counter = counter + 1
+		-- scrollable grid: keep cursors visible; rebuild cell art when the viewport moves
+		local prevScrollRow, prevScrollCol = start.scrollRow, start.scrollCol
+		start.f_updateScroll()
+		if start.scrollRow ~= prevScrollRow or start.scrollCol ~= prevScrollCol then
+			start.needUpdateDrawList = true
+		end
 		--draw clearcolor
 		clearColor(motif.selectbgdef.bgclearcolor[1], motif.selectbgdef.bgclearcolor[2], motif.selectbgdef.bgclearcolor[3])
 		--draw layerno = 0 backgrounds
@@ -3523,7 +3618,7 @@ function start.f_selectMenu(side, cmd, player, member, selectState)
 			end
 			--calculate current position
 			start.c[player].selX, start.c[player].selY = start.f_cellMovement(start.c[player].selX, start.c[player].selY, cmd, side, start.f_getCursorData(player).cursor.move.snd)
-			start.c[player].cell = start.c[player].selX + motif.select_info.columns * start.c[player].selY
+			start.c[player].cell = start.c[player].selX + start.selTotalCols * start.c[player].selY
 			start.c[player].selRef = start.f_selGrid(start.c[player].cell + 1).char_ref
 			main.f_preloadSetCharHighlight(player, start.c[player].selRef)
 			-- temp data not existing yet
