@@ -94,6 +94,8 @@ appbundle:
 	# BINNAME can be a full path (e.g. bin/Ikemen_GO_MacOS) or just the filename.
 	cp $(BINNAME) I.K.E.M.E.N-Go.app/Contents/MacOS/$(notdir $(BINNAME))
 	cp ./build/Info.plist I.K.E.M.E.N-Go.app/Contents/Info.plist
+	@[ -z "$(APP_VERSION)" ] || /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(APP_VERSION)" I.K.E.M.E.N-Go.app/Contents/Info.plist
+	@[ -z "$(APP_VERSION)" ] || { /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $(APP_VERSION)" I.K.E.M.E.N-Go.app/Contents/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(APP_VERSION)" I.K.E.M.E.N-Go.app/Contents/Info.plist; }
 	cp ./build/bundle_run.sh I.K.E.M.E.N-Go.app/Contents/MacOS/bundle_run.sh
 	chmod +x I.K.E.M.E.N-Go.app/Contents/MacOS/bundle_run.sh
 	chmod +x I.K.E.M.E.N-Go.app/Contents/MacOS/$(notdir $(BINNAME))

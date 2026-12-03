@@ -8,6 +8,7 @@ vendor/*
 *.bat
 /*.sh
 !build/**/*.sh
+!sync_to_armgame.sh
 *.png
 save/*
 Ikemen_GO.exe

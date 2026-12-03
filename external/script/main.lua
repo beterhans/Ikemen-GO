@@ -1605,7 +1605,23 @@ for line in content:gmatch('[^\r\n]+') do
 			csRow = math.floor(csCell / selTotalCols) + 1
 			cellKey = (csCol - 1) .. '-' .. (csRow - 1)
 		end
-		if lineCase:match(',%s*exclude%s*=%s*1') then --character should be added after all slots are filled
+		if lineCase:match('^%s*dummyrow%s*$') then --fill the rest of the row with EMPTY cells (dummyslot: cursor can land, bg drawn)
+			while not slot and csCell % selTotalCols ~= 0 do
+				main.f_addChar('dummyslot', true, true, false, line)
+				csCell = csCell + 1
+				csCol = (csCell % selTotalCols) + 1
+				csRow = math.floor(csCell / selTotalCols) + 1
+				cellKey = (csCol - 1) .. '-' .. (csRow - 1)
+			end
+		elseif lineCase:match('^%s*skiprow%s*$') then --fill the rest of the row with SKIPPED cells (skipslot: cursor can't land, no bg)
+			while not slot and csCell % selTotalCols ~= 0 do
+				main.f_addChar('skipslot', true, true, false, line)
+				csCell = csCell + 1
+				csCol = (csCell % selTotalCols) + 1
+				csRow = math.floor(csCell / selTotalCols) + 1
+				cellKey = (csCol - 1) .. '-' .. (csRow - 1)
+			end
+		elseif lineCase:match(',%s*exclude%s*=%s*1') then --character should be added after all slots are filled
 			table.insert(t_addExluded, line)
 		elseif lineCase:match('^%s*slot%s*=%s*{%s*$') then --start of the 'multiple chars in one slot' assignment
 			table.insert(main.t_selGrid, {['chars'] = {}, ['slot'] = 1})
