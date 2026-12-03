@@ -97,9 +97,9 @@ log "==> select.def  : $SELECT_DEF"
 [ "$DRY" -eq 1 ] && log "==> DRY-RUN (nothing will be written)"
 [ "$APPLY" -eq 1 ] && [ "$DRY" -eq 0 ] && log "==> --apply (writing without confirmation)"
 
-ask() { # ask "<prompt>" -> 0=yes
+ask() { # ask "<prompt>" -> 0=yes (reads stdin: the terminal when double-clicked)
 	reply=""
-	if [ -r /dev/tty ]; then read -r -p "$1 " reply </dev/tty 2>/dev/null || true; else reply="n"; fi
+	read -r -p "$1 " reply || true
 	case "$reply" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
@@ -230,16 +230,17 @@ log ""
 log "== Step 1: validate existing entries =="
 validate() { # <sec> <entries-file>
 	sec="$1"; file="$2"
-	while IFS="$(printf '\t')" read -r ln p; do
+	# loop input on fd 3 so prompts (which read stdin) don't consume the file
+	while IFS="$(printf '\t')" read -r ln p <&3; do
 		[ -n "$ln" ] || continue
 		case "$p" in randomselect|dummyslot|skipslot|skiprow|dummyrow) continue ;; esac
 		if [ "$sec" = Characters ]; then real="$(resolve_char "$p")"; else real="$(resolve_stage "$p")"; fi
 		if [ -z "$real" ]; then
 			warn "  MISSING [$sec] line $ln: $p"
 			if [ "$DRY" -eq 1 ]; then set_add "$REMOVE_FILE" "$ln"; info "    -> (dry-run) would offer to remove";
-			else ask "    remove this entry?" && { set_add "$REMOVE_FILE" "$ln"; ok "    -> will remove"; } || info "    -> keep"; fi
+			else ask "    remove this entry? (y/N)" && { set_add "$REMOVE_FILE" "$ln"; ok "    -> will remove"; } || info "    -> keep"; fi
 		fi
-	done < "$file"
+	done 3< "$file"
 }
 validate Characters "$TMP/ent_char"
 validate ExtraStages "$TMP/ent_stage"
@@ -398,7 +399,7 @@ fi
 if [ "$DRY" -eq 1 ] && [ "$APPLY" -eq 0 ]; then log ""; ok "(dry-run) no changes written."; exit 0; fi
 if [ "$APPLY" -eq 0 ]; then
 	log ""
-	ask "Apply these changes to select.def?" || { info "aborted."; exit 0; }
+	ask "Type 'yes' to apply these changes to select.def (anything else aborts):" || { info "aborted — nothing written."; exit 0; }
 fi
 
 # ---------------------------------------------------------------------------
