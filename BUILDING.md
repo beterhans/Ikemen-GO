@@ -154,6 +154,28 @@ open I.K.E.M.E.N-Go.app
 
 You can also double-click **`build/Ikemen_GO.command`**; it starts the bundle or the binary.
 
+### beterhans fork: one-command universal build (Intel + Apple Silicon)
+
+`build/build_macos.sh` builds the requested slice(s), `lipo`s a universal binary,
+and bundles + ad-hoc signs the `.app`:
+
+```bash
+bash build/build_macos.sh universal             # -> I.K.E.M.E.N-Go.app (x86_64 + arm64)
+bash build/build_macos.sh universal --deploy    # also copy into ../Ikemen_GO_game
+APP_VERSION=1.0-b1 bash build/build_macos.sh universal --deploy   # name the release
+# modes: intel | arm | universal | all
+```
+
+`APP_VERSION` is baked into the binary (in-game version) and the app bundle's
+`Info.plist`.
+
+> **Gotcha:** the prebuilt dependency prefix (`build/universal-deps/`) ships
+> `pkg-config` `.pc` files with a stale `prefix=`, so plain `pkg-config` resolves
+> the wrong include paths (`SDL.h` not found). Build with `--define-prefix`:
+> ```bash
+> PKG_CONFIG="pkg-config --define-prefix" bash build/build_macos.sh universal --deploy
+> ```
+
 ### Run (raw binary)
 
 ```bash

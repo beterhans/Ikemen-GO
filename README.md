@@ -16,6 +16,55 @@ This does not mean bug-for-bug emulation. Behavior may intentionally differ when
 
 Refer to [our wiki](https://github.com/ikemen-engine/Ikemen-GO/wiki) to see a comprehensive list of new features that have been added in Ikemen GO.
 
+## Fork features (beterhans)
+
+This fork adds a few things on top of upstream Ikemen GO.
+
+### Scrollable character-select grid
+In the motif's `system.def`, `[Select Info]`:
+- `rows` / `columns` — the **visible** viewport.
+- `totalrows` / `totalcols` — the **full** (scrollable) grid size (`0`/omitted → = `rows`/`columns`).
+- `scroll` — `none` (default) | `vertical` | `horizontal` | `both`.
+
+The viewport scrolls automatically to keep the cursor visible. Cells keep their
+shape while scrolling (the 3-D projection is position-dependent, so scrolling
+changes each cell's *content*, not its geometry).
+
+```ini
+[Select Info]
+rows = 10
+columns = 8
+totalcols = 24       ; full grid = 10 x 24; 8 columns visible, scrolls horizontally
+scroll = horizontal
+```
+
+### select.def keywords
+Put these on their own line under `[Characters]` (each occupies one grid cell):
+- `randomselect` — the "?" random slot.
+- `dummyslot` — empty cell (cursor can land on it; background drawn).
+- `skipslot` — skipped cell (cursor can't land; no background).
+- `dummyrow` — fill the rest of the current row with empty cells.
+- `skiprow` — fill the rest of the current row with skipped cells.
+
+`dummyrow` / `skiprow` put the next character at column 1 of the next row
+(like pressing Enter), handy to align the roster to a fixed grid/background.
+
+### Faster startup with large rosters
+`[Config] BootLoadingMode` in `save/config.ini`:
+- `0` = Off — load every character portrait at boot (slow with many characters).
+- `1` = Wait — load in the background, but wait before the select screen.
+- `2` = Immediate — enter menus/select immediately and load portraits, palettes
+  and stage previews in the background.
+
+Fresh configs default to **`2`**.
+
+### Versioned macOS builds
+```sh
+APP_VERSION=1.0-b1 bash build/build_macos.sh universal --deploy
+```
+The release string is baked into the binary (in-game version) and the app
+bundle's `Info.plist`.
+
 ## Installing
 Ready-to-use builds are available in the [releases section](https://github.com/ikemen-engine/Ikemen-GO/releases). Stable releases use tags such as `v1.0.0`, while release candidates use tags such as `v1.0.0-rc.1` and are marked as pre-releases. [Nightly builds](https://github.com/ikemen-engine/Ikemen-GO/releases/tag/nightly) are updated after each commit to `develop` and may be less stable.
 

@@ -2,7 +2,7 @@
 
 **Branch:** `betterhans-IntelMac-v1`
 **Date:** 2026-12-03
-**Status:** 🟡 In progress — all code edits done + Lua syntax OK; rebuild/test outstanding
+**Status:** ✅ Done — implemented, built as **1.0-b1** (universal), tested, committed & pushed.
 
 ---
 
@@ -191,3 +191,26 @@ slot each visible cell shows**.
 
 Effect: the unscrolled and scrolled grids look **identical in shape**; only the
 characters in the cells change as you scroll — like a paging carousel.
+
+---
+
+## 10. Additional fork changes (2026-12-03)
+
+- **`select.def` row keywords** (`external/script/main.lua`):
+  - `dummyrow` — fill the rest of the current row with empty cells (`dummyslot`:
+    cursor can land, background drawn).
+  - `skiprow` — fill the rest of the current row with skipped cells (`skipslot`:
+    cursor can't land, no background).
+  Both place the next character at column 1 of the next row.
+  (Also verified: `dummyslot`, `skipslot`, `randomselect` work; a lone `,` line
+  mis-aligns the character data — don't use it.)
+- **Faster boot with large rosters**: default `[Config] BootLoadingMode = 2`
+  (`src/resources/defaultConfig.ini`). `2` = Immediate (enter menus/select right
+  away and stream portraits/palettes/stage previews in the background), instead
+  of `0` = Off (synchronous portrait load at boot).
+- **Versioned macOS bundle**: `Makefile` + `build/build_macos.sh` set the app
+  bundle `Info.plist` version from `APP_VERSION`.
+- **Tooling/docs**: `sync_to_armgame.sh` ("update main ArmMac" incremental sync),
+  `AGENTS.md`, and the README "Fork features" section.
+
+Built & stored as **1.0-b1** (universal) and synced to the Arm Mac game folder.
