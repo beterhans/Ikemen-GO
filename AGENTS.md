@@ -1,66 +1,71 @@
-# AGENTS.md
+# Ikemen-GO — project notes (branch `betterhans-IntelMac-v1`)
 
-Rules for AI coding agents working on Ikemen GO. They come from [CONTRIBUTING.md](CONTRIBUTING.md) and from review feedback on agent-made pull requests. Read CONTRIBUTING.md too. When the user's instructions conflict with this file, ask.
-
-## Project
-
-Ikemen GO is an open source fighting game engine written in Go, with menus, modes logic, and screens scripted in Lua. It has its own features well beyond M.U.G.E.N, such as rollback netplay, ZSS, 3D stages and custom shaders, and it also runs M.U.G.E.N 1.1 content.
-
-## Where to make changes
-
-| Change | Start here |
+## Build (macOS)
+| Goal | Command |
 |---|---|
-| State controller | `src/compiler_functions.go` (parsing) + `src/bytecode.go` (execution) |
-| Trigger | `src/compiler.go` (parsing, `triggerMap`) + `src/bytecode.go` (execution) + `src/script.go` (Lua function) |
-| Character logic, hit detection | `src/char.go` |
-| Stage, camera, backgrounds | `src/stage.go`, `src/camera.go`, `src/bgdef.go` |
-| Lifebar (fight screen) | `src/fightscreen.go` |
-| Menus and screenpacks | `src/motif.go`, `src/resources/defaultMotif.ini`, `external/script/*.lua` |
-| Lua API | `src/script.go`, `docs/pages/Lua.md` |
-| Input | `src/input.go`, `src/input_sdl.go` |
-| Rendering | `src/render.go`, then every backend: `render_gl33.go`, `render_gles32.go`, `render_vk.go` (and their `font_*` files) |
-| Netplay, rollback, replays | `src/netplay.go`, `src/rollback.go`, `src/state.go`, `src/state_clone.go` |
-| Config options | `src/config.go`, `src/resources/defaultConfig.ini` |
-| Engine-side game logic (CNS/ZSS) | `data/*.zss` |
+| Intel | `bash build/build_macos.sh intel` |
+| ARM | `bash build/build_macos.sh arm` |
+| Universal (Intel + Apple Silicon) | `bash build/build_macos.sh universal` |
 
-## Before writing code
+Add `--deploy` to copy the built `I.K.E.M.E.N-Go.app` into `../Ikemen_GO_game/`
+(the previous app is moved aside as `I.K.E.M.E.N-Go.app-old-<stamp>`).
 
-- Read the code around your change and follow how it's written: naming, structure, error handling, where helpers live.
-- Reuse what's already there. Don't write a helper the codebase already has, and don't add files, packages or dependencies the change doesn't need.
-- Refactor when it makes the result simpler, for example moving existing code to a better function your change adds instead of keeping two versions. Leave unrelated code alone and mention problems you notice there instead.
-- Find out why code exists before removing it. Code that looks unused often covers a less obvious path, such as Turns, netplay, replays or character reloading.
-- If the request is unclear, or there are several reasonable designs, ask before implementing.
+**Build gotcha:** the prebuilt deps' `.pc` files carry a stale prefix from the
+machine that built them, so `pkg-config` paths are wrong. Build with:
+```sh
+PKG_CONFIG="pkg-config --define-prefix" bash build/build_macos.sh universal --deploy
+```
 
-## Code
+**Test:** run `../Ikemen_GO_game/I.K.E.M.E.N-Go.app` directly. Do **not** run
+`Ikemen_GO.command` or the `I.K.E.M.E.N-Go_arm.app` / `_Intel.app` bundles —
+those are stable releases.
 
-- Keep the code plain and readable. Prefer a straightforward solution over a clever or heavily abstracted one.
-- Comments are in English, short and to the point, usually 1-2 lines. Say why the code is there or what it prevents, not what each line does, and skip comments the code makes obvious. Write them for a reader of the final code, without references to the change, the task or the conversation. Keep existing comments unless your change makes them wrong. Don't start comments with the function's name.
-- Format the code you write, but don't reformat existing lines around it, such as realigning struct fields with gofmt. It clutters the diff, and gofmt runs on `develop` after merge.
-- Keep M.U.G.E.N content working. Gate a change that would alter how existing characters or stages play behind `ikemenversion` or a compatibility option.
-- Match logic must be deterministic, or netplay, rollback and replays desync. Don't use map iteration order, wall-clock time or `math/rand` there. Use the engine's `Rand`/`RandI`/`RandF`.
-- Remove debug prints and temporary code before committing.
+## Command: "update main ArmMac"
+When the user says **"update main ArmMac"**, push the current update from the
+**local** game folder to the **Arm Mac's** game folder by running:
 
-## Gotchas
+```sh
+bash sync_to_armgame.sh            # sync now
+bash sync_to_armgame.sh --dry-run  # preview only
+bash sync_to_armgame.sh --build    # build universal app, deploy locally, then sync
+```
 
-- A state controller or trigger needs both its parsing and its execution side. A missing side fails silently.
-- A trigger also needs its Lua function in `triggerFunctions()` (or a skip comment) and an entry in `docs/pages/Lua.md`. CI checks both.
-- Lua functions registered in `src/script.go` stay in alphabetical order.
-- `state.go` is rollback serialization, not character state. Match state you add must be saved and restored there, and `Clone` functions make full copies. Don't skip fields because of how they're used today.
-- The Vulkan backend loads the compiled `.spv` files in `src/shaders/`. After editing a GLSL shader, rebuild its `.spv` too.
-- `data/*.zss` is compiled by the engine at load time like character code. It isn't Go.
+Behaviour (see `sync_to_armgame.sh`):
+- Copies **engine/scripts/data only**: `I.K.E.M.E.N-Go.app` + `external/` +
+  `data/` + `font/` + launchers.
+- **Never deletes** anything on the remote (no `--delete`).
+- **Never overwrites** a remote file newer than the local one (`-u`), so the
+  remote's newer `data/select.def` etc. are preserved.
+- **Never touches** `chars/`, `stages/`, `sound/`, `video/`, `save/`, `cache/`
+  — the Arm Mac holds the newer/larger character collection.
 
-## Docs
+Paths:
+- Local game folder: `../Ikemen_GO_game`
+- Arm Mac game folder: `/Volumes/External_SSD/Games/MUGEN/Ikemen_GO_V1`
+  (SMB mount of `hans@MacMiniM5p.local`'s `External_SSD`).
 
-- User-facing changes update the existing pages in `docs/pages/` in the same PR. Follow [docs/EDITING.md](docs/EDITING.md), including the `(nightly build only)` markers.
-- New Lua functions get an entry in `docs/pages/Lua.md`. New screenpack parameters are documented by comments in `src/resources/defaultMotif.ini`.
-- Don't create new docs pages, READMEs, summaries or reports unless asked.
+Reminder: to actually test on the Arm Mac the app must be a **universal/arm64**
+build (use `--build`, or build `arm`/`universal` separately first).
 
-## Commits and pull requests
+## select.def special keywords (this fork)
+Put these on their **own line** under `[Characters]` (each occupies one grid cell):
 
-- PR titles follow Conventional Commits: `<type>(<scope>): <summary>`. Types: `build`, `chore`, `docs`, `feat`, `fix`, `other`, `perf`, `refactor`, `style`, `test`. The scope is optional. The summary is imperative, lowercase, with no period at the end. CI checks the title. It goes into the changelog, so it should say what changes, even if that makes it longer.
-- Commit titles should be at most 72 characters. Conventional Commits is optional for them. A revert starts with `revert: ` and the reverted commit's title, and its body says `This reverts commit <SHA>` and why.
-- Commit messages and PR descriptions: a few plain sentences or bullets on what changes for users and why. Don't break lines by hand inside a sentence. No headings, file-by-file change lists, checklists, emoji, test plans or tool output.
-- If the change fixes a GitHub issue, write `Fixes #<issue number>` in the PR description or commit message, so the issue closes on merge.
-- Don't open a PR with code nobody has tested. The person submitting builds the engine ([BUILDING.md](BUILDING.md)), tests the change in the menus and matches it affects, and takes responsibility for it, including bugs found after merge (see Contributor Responsibilities in CONTRIBUTING.md). If that hasn't happened, stop and tell the user.
-- Branch from `develop` and open the PR against it. Release branches only take cherry-picked fixes.
-- One topic per PR. Link the related issue. Discuss major features first, on [GitHub Discussions](https://github.com/ikemen-engine/Ikemen-GO/discussions) or the [Ikemen GO Discord](https://discord.com/invite/QWxxwjE).
+| Keyword | Meaning |
+|---|---|
+| `randomselect` | The "?" random slot. |
+| `dummyslot` | Empty cell (box shown if `showemptyboxes=1`, cursor can move onto it if `moveoveremptyboxes=1`). |
+| `skipslot` | Skipped cell — not drawn, cursor jumps over it (a gap). |
+| `dummyrow` | **Fork feature** — fill the rest of the current row with empty cells (`dummyslot`: cursor **can** land, background drawn), so the next character starts at column 1 of the next row. |
+| `skiprow` | **Fork feature** — fill the rest of the current row with skipped cells (`skipslot`: cursor **can't** land, no background), so the next character starts at column 1 of the next row. |
+
+A "row" is `totalcols` cells wide (same as `columns` unless horizontal scrolling).
+
+Do **not** use a lone `,` (MUGEN-style empty line): it mis-aligns the character data
+in this engine (verified) — use `dummyslot` instead.
+
+## Performance
+- `[Config] BootLoadingMode` in `save/config.ini` controls portrait/palette/stage
+  preloading: `0` = Off (sync — slow boot with many characters), `1` = Wait,
+  `2` = Immediate (fast boot; assets stream in the background).
+  The fork's shipped default is **2** (`src/resources/defaultConfig.ini`);
+  existing `config.ini` files keep their own value.

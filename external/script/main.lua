@@ -1753,36 +1753,54 @@ for line in content:gmatch('[^\r\n]+') do
 			csRow = math.floor(csCell / selTotalCols) + 1
 			cellKey = (csCol - 1) .. '-' .. (csRow - 1)
 		end
-		local slotStart = lineCase:match('^%s*slot%s*{%s*()')
-		if slotStart ~= nil then
-			table.insert(main.t_selGrid, {['chars'] = {}, ['slot'] = 1})
-			slot = true
-			line = line:sub(slotStart)
-		end
-		local slotEnd = false
-		if slot then
-			local slotLine = line:match('^(.-)%s*}%s*$')
-			if slotLine ~= nil then
-				line = slotLine
-				slotEnd = true
+		if lineCase:match('^%s*dummyrow%s*$') then --fill the rest of the row with EMPTY cells (dummyslot: cursor can land, bg drawn)
+			while not slot and csCell % selTotalCols ~= 0 do
+				main.f_addChar('dummyslot', true, true, false, line)
+				csCell = csCell + 1
+				csCol = (csCell % selTotalCols) + 1
+				csRow = math.floor(csCell / selTotalCols) + 1
+				cellKey = (csCol - 1) .. '-' .. (csRow - 1)
 			end
-			-- One character per line, the trailing comma is optional.
-			line = line:gsub(',%s*$', '')
-			lineCase = line:lower()
-		end
-		if lineCase:match(',%s*exclude%s*=%s*1') then -- character should be added after all slots are filled
-			table.insert(t_addExluded, line)
-		elseif line:match('%S') then
+		elseif lineCase:match('^%s*skiprow%s*$') then --fill the rest of the row with SKIPPED cells (skipslot: cursor can't land, no bg)
+			while not slot and csCell % selTotalCols ~= 0 do
+				main.f_addChar('skipslot', true, true, false, line)
+				csCell = csCell + 1
+				csCol = (csCell % selTotalCols) + 1
+				csRow = math.floor(csCell / selTotalCols) + 1
+				cellKey = (csCol - 1) .. '-' .. (csRow - 1)
+			end
+		else
+			local slotStart = lineCase:match('^%s*slot%s*{%s*()')
+			if slotStart ~= nil then
+				table.insert(main.t_selGrid, {['chars'] = {}, ['slot'] = 1})
+				slot = true
+				line = line:sub(slotStart)
+			end
+			local slotEnd = false
 			if slot then
-				main.f_addChar(line, true, true, true)
-			else
-				main.f_addChar(line, true, true, false)
+				local slotLine = line:match('^(.-)%s*}%s*$')
+				if slotLine ~= nil then
+					line = slotLine
+					slotEnd = true
+				end
+				-- One character per line, the trailing comma is optional.
+				line = line:gsub(',%s*$', '')
+				lineCase = line:lower()
+			end
+			if lineCase:match(',%s*exclude%s*=%s*1') then -- character should be added after all slots are filled
+				table.insert(t_addExluded, line)
+			elseif line:match('%S') then
+				if slot then
+					main.f_addChar(line, true, true, true)
+				else
+					main.f_addChar(line, true, true, false)
+					csCell = csCell + 1
+				end
+			end
+			if slotEnd then
+				slot = false
 				csCell = csCell + 1
 			end
-		end
-		if slotEnd then
-			slot = false
-			csCell = csCell + 1
 		end
 	elseif section == 2 then -- [ExtraStages]
 		local slotStart = lineCase:match('^%s*slot%s*{%s*()')

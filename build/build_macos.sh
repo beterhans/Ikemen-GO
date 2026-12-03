@@ -82,7 +82,7 @@ make_bundle() { # $1=BINNAME (e.g. bin/Ikemen_GO_MacOS_universal)
 	local binname="$1" base
 	base="$(basename "$binname")"
 	log "Creating app bundle for $base..."
-	make clean_appbundle appbundle BINNAME="$binname" > /dev/null
+	make clean_appbundle appbundle BINNAME="$binname" APP_VERSION="${APP_VERSION:-1.0.0}" > /dev/null
 	codesign --force --deep --sign - I.K.E.M.E.N-Go.app > /dev/null
 	local bin="I.K.E.M.E.N-Go.app/Contents/MacOS/$base"
 	log "Binary archs: $(lipo -info "$bin" | sed 's/.*are: //')"
