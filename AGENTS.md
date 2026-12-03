@@ -84,6 +84,7 @@ bash build/add_to_select.sh [GAME_DIR] [--apply|--dry-run|-n] [--addalldef]
     versions of the same stage are de-duplicated (best first:
     TrueHD `zoomin<=0.8` > HD `localcoord 16:9`/`4:3` > LowD > HiRes), each
     tagged `;Tag <class>[, <ratio>]`.
+  - groups with no author/folder (`(root)`) are listed **last**.
 - **Dry-run by default**; `--apply` writes (and keeps a `select.def.bak`).
   Reads are safe; it never deletes files, only edits `select.def`.
 - Default `GAME_DIR` = `../Ikemen_GO_game`.

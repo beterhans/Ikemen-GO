@@ -313,7 +313,11 @@ while IFS= read -r f; do
 	pri="$(printf '%s' "$cls" | cut -d'|' -f2)"
 	cname="$(printf '%s' "$cls" | cut -d'|' -f1)"
 	ratio="$(printf '%s' "$cls" | cut -d'|' -f3)"
-	printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(stage_name_key "$f")" "$(stage_file_key "$f")" "$pri" "$cname" "$ratio" "$rel" >> "$TMP/stage_cand"
+	nk="$(stage_name_key "$f")"; [ -n "$nk" ] || nk="-"
+	fk="$(stage_file_key "$f")"; [ -n "$fk" ] || fk="-"
+	[ -n "$cname" ] || cname="-"
+	[ -n "$ratio" ] || ratio="-"
+	printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$nk" "$fk" "$pri" "$cname" "$ratio" "$rel" >> "$TMP/stage_cand"
 done < <(find "$STAGES_DIR" -type f -iname '*.def' 2>/dev/null | sort)
 
 # keep best priority per (namekey,filekey)
@@ -327,7 +331,7 @@ while IFS="$(printf '\t')" read -r nk fk pri cname ratio rel; do
 	[ -n "$rel" ] || continue
 	folder="${rel%%/*}"; [ "$folder" = "$rel" ] && folder="(root)"
 	tag=";Tag ${cname}"
-	[ -n "$ratio" ] && tag=";Tag ${cname}, ${ratio}"
+	[ "$ratio" != "-" ] && tag=";Tag ${cname}, ${ratio}"
 	printf '%s\tstages/%s %s\n' "$folder" "$rel" "$tag" >> "$TMP/new_stages"
 done < "$TMP/stage_best"
 
@@ -341,7 +345,8 @@ build_block() { # <file> <label> [skiprow]
 	file="$1"; label="$2"; sk="${3:-0}"
 	[ -s "$file" ] || return 0
 	printf '\n'
-	cut -f1 "$file" | sort -u | {
+	cut -f1 "$file" | sort -u \
+		| awk '{ print ($0=="(root)") ? "1\t"$0 : "0\t"$0 }' | sort | cut -f2- | {
 		first=1
 		while IFS= read -r folder; do
 			[ "$first" = 1 ] || printf '\n'
@@ -354,6 +359,8 @@ build_block() { # <file> <label> [skiprow]
 }
 CHAR_BLOCK="$(build_block "$TMP/new_chars_s" characters 1)"
 STAGE_BLOCK="$(build_block "$TMP/new_stages_s" stages 0)"
+
+if [ "${DEBUG:-0}" = 1 ]; then rm -rf /tmp/addsel_dbg; cp -R "$TMP" /tmp/addsel_dbg 2>/dev/null || true; info "debug: temp copied to /tmp/addsel_dbg"; fi
 
 # ---------------------------------------------------------------------------
 # STEP 4 — plan + confirm
