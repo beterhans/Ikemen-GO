@@ -3941,6 +3941,17 @@ func (r *Renderer_VK) CreateModelProgram() (*VulkanProgramInfo, error) {
 	} else if uniformSize > minAlignment && minAlignment > 0 && uniformSize%minAlignment != 0 {
 		uniformSize = (uniformSize/minAlignment + 1) * minAlignment
 	}
+	// Metal (MoltenVK) requires the offset of a shader constant buffer to be a
+	// multiple of 32 bytes. MoltenVK reports a minUniformBufferOffsetAlignment
+	// (e.g. 4) that is smaller than that, so a raw model UBO size (708 bytes)
+	// yields dynamic offsets that are not 32-byte aligned. Apple Silicon GPUs
+	// silently tolerate the misalignment; Intel GPUs do not and read garbage
+	// uniforms, which makes 3D model stages render incorrectly (solid/garbled
+	// colours). Round the stride up so every dynamic offset stays aligned.
+	if uniformSize%32 != 0 {
+		uniformSize = (uniformSize/32 + 1) * 32
+	}
+	LogMessage("[INFO] Model uniform buffer: raw minAlignment=%d, stride=%d", minAlignment, uniformSize)
 	program.uniformBuffers = make([]VulkanBuffer, 1)
 	program.uniformBuffers[0].size = uintptr(2000 * uniformSize)
 	program.uniformSize = uniformSize
@@ -9743,6 +9754,12 @@ func (r *Renderer_VK) AlignUniformSize(uniformSize uint32) uint32 {
 		uniformSize = minAlignment
 	} else if uniformSize > minAlignment && minAlignment > 0 && uniformSize%minAlignment != 0 {
 		uniformSize = (uniformSize/minAlignment + 1) * minAlignment
+	}
+	// Metal (MoltenVK) requires shader constant-buffer offsets to be multiples
+	// of 32 bytes; ensure the stride satisfies that even when the driver
+	// reports a smaller (or zero) minUniformBufferOffsetAlignment.
+	if uniformSize%32 != 0 {
+		uniformSize = (uniformSize/32 + 1) * 32
 	}
 	return uniformSize
 }
