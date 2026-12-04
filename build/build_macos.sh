@@ -24,13 +24,19 @@
 #   7. --deploy: move the previous game-folder app aside (timestamped),
 #      copy the new one in.
 #
-# Env: DEBUG=1 for trace; APP_VERSION overrides the version string (default 1.0.0).
+# Env: DEBUG=1 for trace; APP_VERSION overrides the version string (default 1.0-b1).
 
 set -euo pipefail
 [[ "${DEBUG:-0}" == "1" ]] && set -x
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+
+# Pin the version string for this fork (the title screen shows it). Exported so
+# the Go build (build/build.sh) and the app bundle use the same value.
+# Original upstream default was 1.0.0.
+APP_VERSION="${APP_VERSION:-1.0-b1}"
+export APP_VERSION
 
 DEPS="$REPO_ROOT/build/universal-deps"
 LIBOUT="$DEPS/lib"
@@ -82,7 +88,8 @@ make_bundle() { # $1=BINNAME (e.g. bin/Ikemen_GO_MacOS_universal)
 	local binname="$1" base
 	base="$(basename "$binname")"
 	log "Creating app bundle for $base..."
-	make clean_appbundle appbundle BINNAME="$binname" APP_VERSION="${APP_VERSION:-1.0.0}" > /dev/null
+	# APP_VERSION is pinned/exported at the top (default 1.0-b1).
+	make clean_appbundle appbundle BINNAME="$binname" APP_VERSION="${APP_VERSION}" > /dev/null
 	codesign --force --deep --sign - I.K.E.M.E.N-Go.app > /dev/null
 	local bin="I.K.E.M.E.N-Go.app/Contents/MacOS/$base"
 	log "Binary archs: $(lipo -info "$bin" | sed 's/.*are: //')"
