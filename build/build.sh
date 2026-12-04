@@ -124,7 +124,8 @@ SDL2_PREFIX="${SDL2_PREFIX:-$REPO_ROOT/$BUILDDIR/sdl2}"
 BUILD_SDL2="${BUILD_SDL2:-no}"   # yes|no
 
 # ---- App metadata (overridden by CI)
-APP_VERSION="${APP_VERSION:-1.0.0}"
+# APP_VERSION="${APP_VERSION:-1.0.0}"
+APP_VERSION="${APP_VERSION:-1.0-b1}"   # this fork pins 1.0-b1
 APP_BUILDTIME="${APP_BUILDTIME:-$(date '+%Y.%m.%d')}"
 
 # --- Always pause on Windows on exit (covers success and failure) ----------
