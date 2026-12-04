@@ -1,4 +1,9 @@
-# Ikemen-GO — project notes (branch `betterhans-IntelMac-v1`)
+# Ikemen-GO — project notes (branch `beterhans-IntelMac-v1`)
+
+## Branch rule (important)
+**Every change we make is committed to the current branch
+(`beterhans-IntelMac-v1`). Never create a new branch** for our edits — commit
+and push to the current one. Only the user asks for a new branch.
 
 ## Build (macOS)
 | Goal | Command |
@@ -90,3 +95,6 @@ bash build/add_to_select.sh [GAME_DIR] [--apply|--dry-run|-n] [--addalldef]
 - Default `GAME_DIR`: the script's **own folder** if the script is placed inside
   a game folder (e.g. a copy named `add_to_select.command` you double-click),
   otherwise `../Ikemen_GO_game`.
+
+See `build/add_to_select.md` for the internals (data flow, stage classes,
+dedup keys, the fd-3/stdin prompt rule, gotchas).
