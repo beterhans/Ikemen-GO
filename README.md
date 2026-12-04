@@ -1,24 +1,41 @@
 
 <p align="center">
   <a href="https://ikemen-engine.github.io/">
-    <img src="https://github.com/user-attachments/assets/0dcd7ae1-5c9d-44e1-aa32-9ec4b9ed3952" style="width: 699px; alt="IKEMEN GO Logo"/>
+    <img src="https://github.com/user-attachments/assets/0dcd7ae1-5c9d-44e1-aa32-9ec4b9ed3952" style="width: 699px" alt="IKEMEN GO Logo"/>
   </a>
 </p>
 
-> **Note for Intel Mac users (beterhans fork):** The original author only provides ready-to-use builds for Apple Silicon macOS — no official Intel (x86_64) build exists. The main obstacle is Apple's deprecated OpenGL driver on Intel Macs (e.g. Intel UHD 630), which is buggy and can crash the engine's default OpenGL 3.3 renderer. This `beterhans` fork will try to provide Intel macOS builds as long as we can: on macOS, fresh configs now default to **Vulkan 1.3** (via bundled MoltenVK), which bypasses the broken OpenGL driver and runs stably on Intel hardware.
+# Ikemen GO — `beterhans` fork
 
-Ikemen GO is an open source fighting game engine that supports resources from the [M.U.G.E.N](https://en.wikipedia.org/wiki/Mugen_(game_engine)) engine, written in Google’s programming language, [Go](https://go.dev/). It is a complete rewrite of a prior engine known simply as Ikemen.
+This is a personal fork of [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO)
+(branch **`beterhans-IntelMac-v1`**). It tracks upstream closely, so this README
+only describes **what the fork changes**. For the engine itself — features,
+gameplay, installation, credits and licenses — see the
+[upstream README](https://github.com/ikemen-engine/Ikemen-GO/blob/develop/README.md)
+and the [project wiki](https://github.com/ikemen-engine/Ikemen-GO/wiki).
 
-## Features
-Ikemen GO aims for backwards-compatibility on par with M.U.G.E.N version 1.1 Beta, while simultaneously expanding on its features in a variety of ways.
+## What this fork changes (vs upstream)
 
-This does not mean bug-for-bug emulation. Behavior may intentionally differ when matching M.U.G.E.N would mean preserving bugs, quirks, or unnecessarily limiting the engine.
+### Intel macOS builds
+Upstream only publishes ready-to-use builds for **Apple Silicon** macOS. This
+fork also builds and ships a **universal** (`x86_64` + `arm64`) macOS app bundle
+(`build/build_macos.sh universal`).
 
-Refer to [our wiki](https://github.com/ikemen-engine/Ikemen-GO/wiki) to see a comprehensive list of new features that have been added in Ikemen GO.
+### macOS defaults to Vulkan 1.3
+On macOS, fresh configs now default to the **Vulkan 1.3** renderer (bundled
+MoltenVK), which runs on both Intel and Apple Silicon. The **OpenGL 3.3**
+renderer is still available — set `RenderMode = OpenGL 3.3` under `[Video]` in
+`save/config.ini`.
 
-## Fork features (beterhans)
-
-This fork adds a few things on top of upstream Ikemen GO.
+### 3D model stage fixes (macOS / Vulkan)
+glTF 3D stages (e.g. `VP2_Dipan_Castle`) now load and render on macOS Vulkan:
+- **Oversized textures** larger than the GPU's `maxImageDimension2D` (32768 on
+  Apple Silicon, 16384 on Intel) are downscaled before upload — Metal otherwise
+  aborts the whole process (`SIGABRT`) instead of failing gracefully.
+- **Uniform-buffer alignment**: the model program's dynamic uniform-buffer
+  offsets are 32-byte aligned, as Metal requires. Previously they were not, so
+  Intel GPUs read garbage uniforms and 3D stages rendered as a solid/garbled
+  colour (Apple GPUs happened to tolerate it).
 
 ### Scrollable character-select grid
 In the motif's `system.def`, `[Select Info]`:
@@ -26,15 +43,13 @@ In the motif's `system.def`, `[Select Info]`:
 - `totalrows` / `totalcols` — the **full** (scrollable) grid size (`0`/omitted → = `rows`/`columns`).
 - `scroll` — `none` (default) | `vertical` | `horizontal` | `both`.
 
-The viewport scrolls automatically to keep the cursor visible. Cells keep their
-shape while scrolling (the 3-D projection is position-dependent, so scrolling
-changes each cell's *content*, not its geometry).
+The viewport scrolls automatically to keep the cursor visible.
 
 ```ini
 [Select Info]
 rows = 10
 columns = 8
-totalcols = 24       ; full grid = 10 x 24; 8 columns visible, scrolls horizontally
+totalcols = 24       ; full grid 10 x 24; 8 columns visible, scrolls horizontally
 scroll = horizontal
 ```
 
@@ -43,11 +58,11 @@ Put these on their own line under `[Characters]` (each occupies one grid cell):
 - `randomselect` — the "?" random slot.
 - `dummyslot` — empty cell (cursor can land on it; background drawn).
 - `skipslot` — skipped cell (cursor can't land; no background).
-- `dummyrow` — fill the rest of the current row with empty cells.
-- `skiprow` — fill the rest of the current row with skipped cells.
+- `dummyrow` — **fork feature** — fill the rest of the current row with empty cells.
+- `skiprow` — **fork feature** — fill the rest of the current row with skipped cells.
 
-`dummyrow` / `skiprow` put the next character at column 1 of the next row
-(like pressing Enter), handy to align the roster to a fixed grid/background.
+`dummyrow` / `skiprow` put the next character at column 1 of the next row, handy
+to align the roster to a fixed grid/background.
 
 ### Faster startup with large rosters
 `[Config] BootLoadingMode` in `save/config.ini`:
@@ -58,52 +73,24 @@ Put these on their own line under `[Characters]` (each occupies one grid cell):
 
 Fresh configs default to **`2`**.
 
-### Versioned macOS builds
+### Tooling
+- `build/build_macos.sh {intel|arm|universal} [--deploy]` — one-command macOS build.
+- `build/add_to_select.sh` — add/validate characters and stages in `select.def`.
+- `sync_to_armgame.sh` — push the engine + data to another Mac (never touches
+  the character/stage collections or `data/select.def`).
+- macOS builds pin `APP_VERSION=1.0-b1` (shown on the title screen); override
+  with `APP_VERSION=… bash build/build_macos.sh …`.
+
+## Build (macOS)
+
 ```sh
-APP_VERSION=1.0-b1 bash build/build_macos.sh universal --deploy
+PKG_CONFIG="pkg-config --define-prefix" bash build/build_macos.sh universal --deploy
 ```
-The release string is baked into the binary (in-game version) and the app
-bundle's `Info.plist`.
 
-## Installing
-Ready-to-use builds are available in the [releases section](https://github.com/ikemen-engine/Ikemen-GO/releases). Stable releases use tags such as `v1.0.0`, while release candidates use tags such as `v1.0.0-rc.1` and are marked as pre-releases. [Nightly builds](https://github.com/ikemen-engine/Ikemen-GO/releases/tag/nightly) are updated after each commit to `develop` and may be less stable.
-
-> Intel macOS (x86_64) builds are provided by this fork — they use Vulkan 1.3 via bundled MoltenVK, since Apple's deprecated Intel OpenGL driver is buggy; fresh configs on macOS default to Vulkan 1.3 automatically.
-
-## Running
-Download the ZIP archive that matches your operating system and extract its contents to your preferred location.
-
-On Windows, double-click `Ikemen_GO.exe`.
-On macOS or Linux, double-click `Ikemen_GO.command`.
-
-## Developing
-These instructions are for those interested in developing the Ikemen GO engine itself. Instructions for creating custom stages, fonts, characters and other resources can be found in the community forum.
-
-### Building
-For setup and platform-specific steps, see [BUILDING.md](./BUILDING.md).
-It covers Windows, Linux, macOS, and Android.
-
-### Debugging
-In order to run the compiled Ikemen GO executable, you will need to download the [engine dependencies](https://github.com/ikemen-engine/Ikemen-GO-Screenpack) and unpack them into the Ikemen-GO source directory. After that, you can use [Goland](https://www.jetbrains.com/go/) or [Visual Studio Code](https://code.visualstudio.com/) to debug.
-
-## Troubleshooting
-If you run into any issues with Ikemen Go, you can report it on our [issue tracker](https://github.com/ikemen-engine/Ikemen-GO/issues). It is recommend to read [this page](https://github.com/ikemen-engine/Ikemen-GO/blob/develop/CONTRIBUTING.md) before submitting a bug report.
-
-## References
-- [The original reposity of Ikemen GO.](https://osdn.net/users/supersuehiro/pf/ikemen_go/) This project was forked from this repository due to its original author seemingly abandoning the project.
-
-- [The default motif bundled with the engine.](https://github.com/ikemen-engine/Ikemen-GO-Screenpack) Note that this motif is licensed under CC-BY 3 rather than Ikemen GO's source, which is MIT.
-
-## Name
-"Ikemen" is an acronym of:
-
-**い**つまでも **完**成しない **永**遠に **未**完成 **エン**ジン  
-**I**tsu made mo **K**ansei shinai **E**ien ni **M**ikansei **EN**gine
+Add `--deploy` to copy the built `I.K.E.M.E.N-Go.app` into `../Ikemen_GO_game/`.
+See [BUILDING.md](./BUILDING.md) for other platforms.
 
 ## License
-Ikemen GO engine is under the MIT License.
-Bundled screenpack assets are under Creative Commons licenses.
-See [LICENCE.txt](LICENCE.txt) for more details.
-This program dynamically links FFmpeg (LGPL v2.1).
 
-The exact corresponding source for the FFmpeg build is provided on the [release page](https://github.com/ikemen-engine/Ikemen-GO/releases/latest) as `src_ffmpeg.tar.gz`. You may rebuild this application against a modified FFmpeg.
+Same as upstream: the engine is MIT, bundled screenpack assets are Creative
+Commons. See [LICENCE.txt](LICENCE.txt).
