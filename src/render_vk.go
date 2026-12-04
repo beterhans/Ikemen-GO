@@ -207,7 +207,12 @@ func (t *Texture_VK) SetData(textureData []byte) {
 }
 
 func (t *Texture_VK) SetSubData(textureData []byte, x, y, width, height, stride int32) {
-	bytesPerPixel := uint32(t.depth / 8)
+	format := t.MapInternalFormat(Max(t.depth, 8))
+	bytesPerPixel := vkFormatBytesPerPixel(format)
+
+	if t.depth == 24 && bytesPerPixel == 4 {
+		textureData = gfx.(*Renderer_VK).rgbtoRGBABytes(textureData)
+	}
 
 	rowLength := uint32(width)
 	if stride > 0 {
@@ -281,7 +286,12 @@ func (t *Texture_VK) SetSubData(textureData []byte, x, y, width, height, stride 
 }
 
 func (t *Texture_VK) SetDataG(textureData []byte, mag, min, ws, wt TextureSamplingParam) {
-	size := uint32(t.width * t.height * t.depth / 8)
+	format := t.MapInternalFormat(Max(t.depth, 8))
+	bytesPerPixel := vkFormatBytesPerPixel(format)
+	if t.depth == 24 && bytesPerPixel == 4 {
+		textureData = gfx.(*Renderer_VK).rgbtoRGBABytes(textureData)
+	}
+	size := uint32(t.width*t.height) * bytesPerPixel
 	t.sampler = gfx.(*Renderer_VK).GetSampler(VulkanSamplerInfo{mag, min, ws, wt})
 	bufferOffset := gfx.(*Renderer_VK).CopyToStagingBuffer(size, textureData)
 	imageExtent := vk.Extent3D{
@@ -544,7 +554,9 @@ func (t *Texture_VK) SetPixelData(textureData []float32) {
 }
 
 func (t *Texture_VK) SetCubeMapData(textureData []byte) {
-	size := uint32(t.width * t.height * t.depth / 8)
+	format := t.MapInternalFormat(Max(t.depth, 8))
+	bytesPerPixel := vkFormatBytesPerPixel(format)
+	size := uint32(t.width*t.height) * bytesPerPixel
 	bufferOffset := gfx.(*Renderer_VK).CopyToStagingBuffer(size, textureData)
 	imageExtent := vk.Extent3D{
 		Width:  uint32(t.width),
@@ -742,7 +754,58 @@ func (t *Texture_VK) MapInternalFormat(i int32) vk.Format {
 		96:  vk.FormatR32g32b32a32Sfloat,
 		128: vk.FormatR32g32b32a32Sfloat,
 	}
-	return InternalFormatLUT[i]
+	// Fix unmapped formats on Metal (fixes crash)
+	if runtime.GOOS == "darwin" {
+		if i == 24 {
+			return vk.FormatR8g8b8a8Unorm
+		}
+	}
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		if i > 32 {
+			// Android and iOS use half floats
+			return vk.FormatR16g16b16a16Sfloat
+		} else if i == 24 {
+			// Except here, we promote the format
+			return vk.FormatR8g8b8a8Unorm
+		}
+	}
+	lut := InternalFormatLUT[i]
+	if lut <= 0 {
+		lut = vk.FormatR32g32b32a32Sfloat
+	}
+	return lut
+}
+
+// vkFormatBytesPerPixel returns the byte size of one pixel for a mapped Vulkan format.
+func vkFormatBytesPerPixel(f vk.Format) uint32 {
+	switch f {
+	case vk.FormatR8Unorm:
+		return 1
+	case vk.FormatR8g8b8Unorm:
+		return 3
+	case vk.FormatR8g8b8a8Unorm:
+		return 4
+	case vk.FormatR16g16b16a16Sfloat:
+		return 8
+	case vk.FormatR32g32b32a32Sfloat:
+		return 16
+	default:
+		return 4
+	}
+}
+
+// rgbtoRGBABytes expands a 24-bit RGB byte slice to 32-bit RGBA by appending an
+// opaque alpha byte after every 3 bytes. Used on macOS/MoltenVK where 24-bit
+// textures are promoted to 32-bit formats.
+func (r *Renderer_VK) rgbtoRGBABytes(input []byte) []byte {
+	result := make([]byte, 0, len(input)/3*4)
+	for i, val := range input {
+		result = append(result, val)
+		if (i+1)%3 == 0 {
+			result = append(result, 255)
+		}
+	}
+	return result
 }
 
 // ------------------------------------------------------------------
@@ -1063,6 +1126,7 @@ type Renderer_VK struct {
 	maxAnisotropy                   float32
 	minUniformBufferOffsetAlignment uint32
 	maxImageArrayLayers             uint32
+	maxImageDimension2D             uint32
 	memoryTypeMap                   map[vk.MemoryPropertyFlagBits]uint32
 	allocatedImageMemory            uint64
 	deviceLocalHeapSize             vk.DeviceSize
@@ -1574,6 +1638,25 @@ func (r *Renderer_VK) NewVulkanDevice(appInfo *vk.ApplicationInfo, window uintpt
 			r.gpuIndex = uint32(i)
 			break
 		}
+	}
+	// Query the selected device's max 2D texture dimension. Used to guard
+	// oversized model textures: MoltenVK/Metal aborts the process instead of
+	// failing gracefully when an image exceeds this limit.
+	{
+		var selectedProps vk.PhysicalDeviceProperties
+		vk.GetPhysicalDeviceProperties(r.gpuDevices[r.gpuIndex], &selectedProps)
+		selectedProps.Deref()
+		r.maxImageDimension2D = selectedProps.Limits.MaxImageDimension2D
+		maxModelTextureDim = int32(r.maxImageDimension2D)
+		LogMessage("Max 2D texture dimension: %d", r.maxImageDimension2D)
+		// The limit block above only runs for discrete GPUs, so on integrated
+		// GPUs (Intel UHD, Apple Silicon) this limit would otherwise stay 0 and
+		// the dynamic uniform-buffer stride would never be aligned to what the
+		// driver requires. Metal needs 32-byte-aligned constant-buffer offsets;
+		// Apple GPUs tolerate the misalignment but Intel GPUs read garbage,
+		// which breaks 3D model stage rendering.
+		r.minUniformBufferOffsetAlignment = uint32(selectedProps.Limits.MinUniformBufferOffsetAlignment)
+		LogMessage("Min uniform buffer offset alignment: %d", r.minUniformBufferOffsetAlignment)
 	}
 	queueCreateInfos := []vk.DeviceQueueCreateInfo{{
 		SType:            vk.StructureTypeDeviceQueueCreateInfo,
@@ -3063,6 +3146,17 @@ func (r *Renderer_VK) CreateModelProgram() (*VulkanProgramInfo, error) {
 	} else if uniformSize > minAlignment && minAlignment > 0 && uniformSize%minAlignment != 0 {
 		uniformSize = (uniformSize/minAlignment + 1) * minAlignment
 	}
+	// Metal (MoltenVK) requires the offset of a shader constant buffer to be a
+	// multiple of 32 bytes. MoltenVK reports a minUniformBufferOffsetAlignment
+	// (e.g. 4) that is smaller than that, so a raw model UBO size (708 bytes)
+	// yields dynamic offsets that are not 32-byte aligned. Apple Silicon GPUs
+	// silently tolerate the misalignment; Intel GPUs do not and read garbage
+	// uniforms, which makes 3D model stages render incorrectly (solid/garbled
+	// colours). Round the stride up so every dynamic offset stays aligned.
+	if uniformSize%32 != 0 {
+		uniformSize = (uniformSize/32 + 1) * 32
+	}
+	LogMessage("[INFO] Model uniform buffer: raw minAlignment=%d, stride=%d", minAlignment, uniformSize)
 	program.uniformBuffers = make([]VulkanBuffer, 1)
 	program.uniformBuffers[0].size = uintptr(2000 * uniformSize)
 	program.uniformSize = uniformSize
@@ -8102,6 +8196,12 @@ func (r *Renderer_VK) AlignUniformSize(uniformSize uint32) uint32 {
 		uniformSize = minAlignment
 	} else if uniformSize > minAlignment && minAlignment > 0 && uniformSize%minAlignment != 0 {
 		uniformSize = (uniformSize/minAlignment + 1) * minAlignment
+	}
+	// Metal (MoltenVK) requires shader constant-buffer offsets to be multiples
+	// of 32 bytes; ensure the stride satisfies that even when the driver
+	// reports a smaller (or zero) minUniformBufferOffsetAlignment.
+	if uniformSize%32 != 0 {
+		uniformSize = (uniformSize/32 + 1) * 32
 	}
 	return uniformSize
 }

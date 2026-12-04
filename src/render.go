@@ -140,6 +140,13 @@ var vertexFontShader string
 var gfx Renderer
 var gfxFont FontRenderer
 
+// maxModelTextureDim is the largest 2D texture dimension (in pixels) the active
+// renderer can create, as reported by the device (e.g. Vulkan
+// limits.maxImageDimension2D). Model textures larger than this must be scaled
+// down before upload: MoltenVK/Metal hard-aborts (SIGABRT) instead of returning
+// an error when a texture exceeds the limit. 0 means unknown -> no clamping.
+var maxModelTextureDim int32
+
 // Counter for unique texture cache serial numbers
 var textureSerialNumber uint64
 

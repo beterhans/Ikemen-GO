@@ -26,8 +26,36 @@ import (
 	mgl "github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
+	xdraw "golang.org/x/image/draw"
 	"golang.org/x/mobile/exp/f32"
 )
+
+// scaleTextureToLimit returns img unchanged when it already fits within maxDim
+// pixels on both axes, otherwise a proportionally downscaled copy. maxDim <= 0
+// means no limit. Used to avoid MoltenVK/Metal aborting the process when a model
+// texture exceeds the device's maximum image dimension.
+func scaleTextureToLimit(img *image.RGBA, maxDim int32) *image.RGBA {
+	if maxDim <= 0 {
+		return img
+	}
+	w, h := int32(img.Bounds().Dx()), int32(img.Bounds().Dy())
+	if w <= 0 || h <= 0 || (w <= maxDim && h <= maxDim) {
+		return img
+	}
+	scale := math.Min(float64(maxDim)/float64(w), float64(maxDim)/float64(h))
+	nw := int(math.Round(float64(w) * scale))
+	nh := int(math.Round(float64(h) * scale))
+	if nw < 1 {
+		nw = 1
+	}
+	if nh < 1 {
+		nh = 1
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), xdraw.Src, nil)
+	LogMessage("[WARNING] Model texture %dx%d exceeds GPU max texture dimension %d; downscaled to %dx%d", w, h, maxDim, nw, nh)
+	return dst
+}
 
 type Model struct {
 	scenes              []*Scene
@@ -540,8 +568,9 @@ func loadglTFModel(filepath string) (*Model, error) {
 				img := images[*t.Source]
 				rgba := image.NewRGBA(img.Bounds())
 				draw.Draw(rgba, img.Bounds(), img, img.Bounds().Min, draw.Src)
+				rgba = scaleTextureToLimit(rgba, maxModelTextureDim)
 				sys.mainThreadTask <- func() {
-					texture.tex = gfx.newModelTexture(int32(img.Bounds().Max.X), int32(img.Bounds().Max.Y), 32, false)
+					texture.tex = gfx.newModelTexture(int32(rgba.Bounds().Dx()), int32(rgba.Bounds().Dy()), 32, false)
 					texture.tex.SetDataG(rgba.Pix, mag, min, wrapS, wrapT)
 				}
 				textureMap[[2]int32{int32(*t.Source), int32(*t.Sampler)}] = texture
@@ -559,8 +588,9 @@ func loadglTFModel(filepath string) (*Model, error) {
 				img := images[*t.Source]
 				rgba := image.NewRGBA(img.Bounds())
 				draw.Draw(rgba, img.Bounds(), img, img.Bounds().Min, draw.Src)
+				rgba = scaleTextureToLimit(rgba, maxModelTextureDim)
 				sys.mainThreadTask <- func() {
-					texture.tex = gfx.newModelTexture(int32(img.Bounds().Max.X), int32(img.Bounds().Max.Y), 32, false)
+					texture.tex = gfx.newModelTexture(int32(rgba.Bounds().Dx()), int32(rgba.Bounds().Dy()), 32, false)
 					texture.tex.SetDataG(rgba.Pix, mag, min, wrapS, wrapT)
 				}
 				textureMap[[2]int32{int32(*t.Source), -1}] = texture

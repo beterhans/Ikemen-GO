@@ -82,6 +82,10 @@ EXCLUDES=(
 	--exclude 'stages/'
 	--exclude 'sound/'
 	--exclude 'video/'
+	# --- the character roster lives in data/select.def and is USER content:
+	#     the local (Intel) copy is a tiny dev roster; pushing it would wipe the
+	#     Arm Mac's full character list. Never sync it. ----------------------
+	--exclude 'data/select.def'
 	# --- stale/other app bundles --------------------------------------------
 	--exclude 'I.K.E.M.E.N-Go_arm.app/'
 	--exclude 'I.K.E.M.E.N-Go_Intel.app/'
