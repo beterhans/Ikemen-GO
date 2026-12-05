@@ -1323,7 +1323,9 @@ function bundle_shared_libs() {
 			/mingw64/bin/libgcc_s_seh-1.dll \
 			/mingw64/bin/libstdc++-6.dll \
 			/mingw64/bin/libxmp*.dll \
-			/mingw64/bin/SDL2*.dll ; do
+			/mingw64/bin/SDL2*.dll \
+			/mingw64/bin/SDL3*.dll \
+			/mingw64/bin/libiconv-2.dll ; do
 			cp -av "$d" "$dest_lib/" 2>/dev/null || true
 		done
 	elif [[ -d "$FFMPEG_PREFIX/lib" && "$GOOS" != "android" ]]; then
