@@ -9,8 +9,8 @@
 #   * Incremental: only changed files are copied.
 #   * NEVER deletes anything on the remote (no --delete).
 #   * NEVER overwrites a remote file that is newer than the local one (-u).
-#   * User content (chars/, stages/, sound/, video/) is NOT touched, so the
-#     Arm Mac's extra / newer characters stay exactly as they are.
+#   * User content (chars/, stages/, font/, sound/, video/) is NOT touched, so
+#     the Arm Mac's extra / newer characters, fonts etc. stay exactly as they are.
 #
 # The Arm Mac's game folder lives on its External_SSD, automounted here over
 # SMB as /Volumes/External_SSD  (hans@MacMiniM5p.local).
@@ -80,6 +80,9 @@ EXCLUDES=(
 	# --- user content: never pushed (the Arm Mac holds the newer collection) --
 	--exclude 'chars/'
 	--exclude 'stages/'
+	# fonts: engine-shipped and/or user-customized; the remote copy is kept
+	--exclude 'font/'
+	--exclude 'fonts/'
 	--exclude 'sound/'
 	--exclude 'video/'
 	# --- the character roster lives in data/select.def and is USER content:

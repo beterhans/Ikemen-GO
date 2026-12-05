@@ -37,12 +37,12 @@ bash sync_to_armgame.sh --build    # build universal app, deploy locally, then s
 
 Behaviour (see `sync_to_armgame.sh`):
 - Copies **engine/scripts/data only**: `I.K.E.M.E.N-Go.app` + `external/` +
-  `data/` + `font/` + launchers.
+  `data/` + launchers.
 - **Never deletes** anything on the remote (no `--delete`).
 - **Never overwrites** a remote file newer than the local one (`-u`), so the
   remote's newer `data/select.def` etc. are preserved.
-- **Never touches** `chars/`, `stages/`, `sound/`, `video/`, `save/`, `cache/`
-  — the Arm Mac holds the newer/larger character collection.
+- **Never touches** `chars/`, `stages/`, `font/`, `sound/`, `video/`, `save/`,
+  `cache/` — the Arm Mac holds the newer/larger character collection and fonts.
 
 Paths:
 - Local game folder: `../Ikemen_GO_game`
