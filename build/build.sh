@@ -1862,7 +1862,8 @@ function bundle_shared_libs() {
 			"$MSYS_PREFIX"/bin/libstdc++-6.dll \
 			"$MSYS_PREFIX"/bin/libxmp*.dll \
 			"$MSYS_PREFIX"/bin/SDL2*.dll \
-			"$MSYS_PREFIX"/bin/SDL3*.dll ; do
+			"$MSYS_PREFIX"/bin/SDL3*.dll \
+			"$MSYS_PREFIX"/bin/libiconv-2.dll ; do
 			cp -av "$d" "$dest_lib/" 2>/dev/null || true
 		done
 	elif [[ -d "$FFMPEG_PREFIX/lib" && "$GOOS" != "android" ]]; then
