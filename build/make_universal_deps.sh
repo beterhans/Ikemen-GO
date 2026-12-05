@@ -44,17 +44,26 @@ mkdir -p "$BOTTLES" "$LIBOUT" "$PCOUT" "$INCOUT"
 # Verification-only path when reusing an existing prefix.
 verify_only() {
 	log "Verifying..."
-	local fail=0 d archs
+	local fail=0 d archs arch t
+	t="$(mktemp -d)"
 	for d in "$LIBOUT"/*; do
 		[[ -f "$d" && ! -L "$d" ]] || continue
 		archs="$(lipo -info "$d" 2>/dev/null || true)"
 		if [[ "$archs" != *"x86_64"* || "$archs" != *"arm64"* ]]; then
 			echo "BAD ARCH: $d ($archs)" >&2; fail=1
 		fi
-		if otool -L "$d" | awk 'NR > 1 { print $1 }' | grep -q '^/usr/local'; then
-			echo "UNREWRITTEN /usr/local REF in: $d" >&2; fail=1
-		fi
+		# otool -L on a FAT file only shows the FIRST arch's load commands,
+		# so thin each slice and check both (arm64 bottle slices carry
+		# @@HOMEBREW_CELLAR@@/@@HOMEBREW_PREFIX@@ placeholders until rewritten).
+		for arch in x86_64 arm64; do
+			lipo -thin "$arch" "$d" -output "$t/v" 2>/dev/null || continue
+			if otool -L "$t/v" | awk 'NR > 1 { print $1 }' \
+					| grep -qE '^/usr/local|HOMEBREW'; then
+				echo "UNREWRITTEN REF ($arch) in: $d" >&2; fail=1
+			fi
+		done
 	done
+	rm -rf "$t"
 	[[ $fail -eq 0 ]] || die "verification failed"
 	log "OK: $(ls "$LIBOUT" | grep -cv '^\.' ) files in $LIBOUT (all universal, @rpath-only)."
 }
@@ -173,17 +182,39 @@ done
 # 4. Rewrite install names + cross-references to @rpath/<basename>
 # ---------------------------------------------------------------------------
 log "Rewriting install names and references to @rpath..."
+RW_TMP="$(mktemp -d)"
 for d in "$LIBOUT"/*; do
 	[[ -f "$d" && ! -L "$d" ]] || continue
 	base="$(basename "$d")"
 	install_name_tool -id "@rpath/$base" "$d"
+	# Pass 1: local Homebrew x86_64 refs (absolute /usr/local/... paths).
+	# NOTE: otool -L on a fat file only shows the FIRST arch (x86_64) here.
 	while IFS= read -r dep; do
 		[[ "$dep" == /usr/local/* ]] || continue
 		target="$(realpath "$dep")"
 		grep -qxF "$target" "$CLOSURE_LIST" || continue
 		install_name_tool -change "$dep" "@rpath/$(basename "$target")" "$d"
 	done < <(otool -L "$d" | awk 'NR > 1 { print $1 }')
+	# Pass 2: arm64 bottle slices keep @@HOMEBREW_CELLAR@@/... and
+	# @@HOMEBREW_PREFIX@@/... placeholders (brew rewrites them only at install
+	# time). Left unrewritten, dyld on Apple Silicon cannot resolve indirect
+	# symbol re-exports whose target image name is a placeholder (app quits
+	# instantly: "Symbol not found ... Expected in libavfilter..."). Rewrite
+	# every non-system arm64 ref to the x86_64 slice's @rpath name for the
+	# same library (fixed in pass 1). install_name_tool -change updates
+	# LC_LOAD_DYLIB; two-level-namespace binds stay consistent (image ordinals).
+	lipo -thin arm64  "$d" -output "$RW_TMP/arm"
+	lipo -thin x86_64 "$d" -output "$RW_TMP/x86"
+	x86_refs="$(otool -L "$RW_TMP/x86" | awk 'NR > 1 { print $1 }')"
+	while IFS= read -r ref; do
+		case "$ref" in @rpath/*|/usr/lib/*|/System/*) continue ;; esac
+		stem="${ref##*/}"; stem="${stem%.dylib}"
+		match="$(grep -E "^@rpath/${stem}(\.[0-9]+)*\.dylib$" <<<"$x86_refs" | head -1 || true)"
+		[[ -n "$match" ]] || die "no @rpath match in x86_64 slice for '$ref' (in $base)"
+		install_name_tool -change "$ref" "$match" "$d"
+	done < <(otool -L "$RW_TMP/arm" | awk 'NR > 1 { print $1 }')
 done
+rm -rf "$RW_TMP"
 
 # ---------------------------------------------------------------------------
 # 5. pkg-config files + headers for a self-contained prefix
