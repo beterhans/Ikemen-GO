@@ -5,6 +5,23 @@
 (`beterhans-IntelMac-v1`). Never create a new branch** for our edits — commit
 and push to the current one. Only the user asks for a new branch.
 
+## Upstream sync / rebase notes
+Track what has landed upstream so a future rebase/merge of `origin/develop`
+doesn't re-apply or conflict on already-merged work.
+
+- **PR #4245** — `fix(vulkan): downscale glTF model textures larger than the device limit`
+  - **MERGED** into upstream `develop` on **2026-12-07** (merge commit `21e236f`).
+  - Fixes #4050: on macOS/Vulkan, MoltenVK aborts the whole process on a glTF
+    stage texture larger than the GPU's `maxImageDimension2D`. The fix queries the
+    device limit and downscales oversized model textures before upload.
+  - Files: `src/model.go`, `src/render.go`, `src/render_vk.go`.
+  - The same change exists locally as commit `97d7cba2` on the (now-deleted) PR
+    head branch `fix/oversized-model-texture` — it was **never** on
+    `beterhans-IntelMac-v1`. When merging upstream `develop` this fix arrives from
+    upstream; do **not** cherry-pick `97d7cba2` again.
+  - ⚠️ Expect a conflict with `37668c4c` (Intel uniform-buffer alignment), which
+    touches the same `render_vk.go` / `model.go` code.
+
 ## Build (macOS)
 | Goal | Command |
 |---|---|
@@ -20,6 +37,12 @@ machine that built them, so `pkg-config` paths are wrong. Build with:
 ```sh
 PKG_CONFIG="pkg-config --define-prefix" bash build/build_macos.sh universal --deploy
 ```
+
+**Build caches are regenerable:** `build/universal-deps/`, `lib/`, `bin/` and the
+root `I.K.E.M.E.N-Go.app/` are build outputs, not source. They were cleaned on
+**2026-12-08** (repo 925M → 50M). `build_macos.sh` rebuilds `universal-deps`
+automatically on the next build (first run downloads Homebrew bottles, needs
+network + the local x86_64 Homebrew), then refreshes `lib/`. Don't commit them.
 
 **Test:** run `../Ikemen_GO_game/I.K.E.M.E.N-Go.app` directly. Do **not** run
 `Ikemen_GO.command` or the `I.K.E.M.E.N-Go_arm.app` / `_Intel.app` bundles —
