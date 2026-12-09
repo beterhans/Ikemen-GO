@@ -3128,6 +3128,7 @@ type CharGlobalInfo struct {
 	animTable               AnimationTable
 	palInfo                 map[int]PalInfo
 	palno                   int32
+	palGroup                int32 // [IKEMEN] detected primary palette group (default 1); anim0-first-sprite detection
 	ikemenver               [3]uint16
 	mugenver                [2]uint16
 	data                    CharData
@@ -4467,9 +4468,13 @@ func (c *Char) loadPalettes() {
 		}
 
 		// Overwrite SFF palettes with ACT palettes
+		palGroup := gi.palGroup // [IKEMEN] detected palette group (default 1)
+		if palGroup < 1 {
+			palGroup = 1
+		}
 		for i := 0; i < maxPal; i++ {
 			pal := gi.palInfo[i]
-			pIdx, existsInSff := gi.palettedata.palList.PalTable[[...]uint16{1, uint16(i + 1)}]
+			pIdx, existsInSff := gi.palettedata.palList.PalTable[[...]uint16{uint16(palGroup), uint16(i + 1)}]
 
 			if pl, ok := readAct(&pal); ok {
 				// Determine index where ACT file should go

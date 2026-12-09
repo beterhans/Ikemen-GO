@@ -44,6 +44,12 @@ root `I.K.E.M.E.N-Go.app/` are build outputs, not source. They were cleaned on
 automatically on the next build (first run downloads Homebrew bottles, needs
 network + the local x86_64 Homebrew), then refreshes `lib/`. Don't commit them.
 
+**Build gotcha (deps version drift):** `make_universal_deps.sh` lipo-joins the local
+x86_64 Homebrew dylibs with the current arm64 bottles by **exact filename**. If the
+local brew is behind (e.g. ffmpeg 9.0.2 vs bottle 9.1), the build dies with
+`ERROR: arm64 copy of libX not found in Y bottle`. Fix: `/usr/local/bin/brew upgrade`
+the outdated formulas (check `brew outdated`) before rebuilding.
+
 **Test:** run `../Ikemen_GO_game/I.K.E.M.E.N-Go.app` directly. Do **not** run
 `Ikemen_GO.command` or the `I.K.E.M.E.N-Go_arm.app` / `_Intel.app` bundles —
 those are stable releases.
@@ -97,6 +103,29 @@ in this engine (verified) — use `dummyslot` instead.
   `2` = Immediate (fast boot; assets stream in the background).
   The fork's shipped default is **2** (`src/resources/defaultConfig.ini`);
   existing `config.ini` files keep their own value.
+
+## SFF palette groups (palGroup)
+Characters whose SFF stores palettes in high groups (DBFCI framework: 30100–30700;
+MISAKA also carries workaround pals in group 1 plus a 7-palette group 6000) need
+group-aware palette handling (committed 2026-12-10 on this branch):
+- `detectPalGroup()` (`src/image.go`): primary group from anim 0's first sprite
+  (fallback 9000,0 → group 1). It must read `Sprite.palidxOrig`: `preloadSff()`
+  clobbers `palidx` to a boolean (0/1) for 8-bit v2 sprites, so tracing `palidx`
+  mis-routes detection to whatever group owns phys 0/1 (e.g. 6000).
+- `Sff.palGroup` carries the detected group into select-screen lookups;
+  `PaletteList.SelectablePalIndexGroup(n, group)` resolves palette n inside it
+  (plain `SelectablePalIndex` stays group 1 for its other callers).
+- `animPrepare` (`src/script.go`) clears a sprite's `.Pal` — so `animSetColorPalette`'s
+  `paletteMap[0]` applies — when the sprite's real palette is the detected group's
+  base palette; the old `palidx == 0` test alone misses high-group chars.
+- In-game: `SelectChar.palGroup` → `CharGlobalInfo.palGroup` → ACT overwrite and
+  RemapPal use the detected group (`src/char.go` loadPalettes, `src/system.go`
+  loadCharacter).
+- Truecolor (coldepth>8) sprites (e.g. MISAKA's 9000,0 face) can't be
+  palette-swapped; inherent, not a bug.
+- Character-script gotcha: `appendtoclipboard`/`Debug` text with fewer `%d` verbs
+  than `params` silently drops trailing params (`OldSprintf` truncates) — a
+  mislabeled debug line once looked like an engine PalNo bug.
 
 ## Tool: add characters/stages to select.def
 ```sh

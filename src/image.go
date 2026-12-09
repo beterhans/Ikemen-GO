@@ -566,10 +566,19 @@ func (pl *PaletteList) SwapPalMap(palMap *[]int) bool {
 // Returns the real index of a selectable palette
 // For instance if palette 3 is requested, it checks palette 1,3's location and returns that index
 func (pl *PaletteList) SelectablePalIndex(palNum int) int {
+	return pl.SelectablePalIndexGroup(palNum, 1)
+}
+
+// [IKEMEN] Group-aware variant of SelectablePalIndex: resolves palNum inside
+// the given SFF palette group (e.g. DBFCI's 30200) instead of hardcoding group 1.
+func (pl *PaletteList) SelectablePalIndexGroup(palNum int, group int32) int {
+	if group < 1 {
+		group = 1
+	}
 	if palNum < 1 || palNum > sys.cfg.Config.PaletteMax {
 		return 0 // Fallback
 	}
-	key := [2]uint16{1, uint16(palNum)}
+	key := [2]uint16{uint16(group), uint16(palNum)}
 	palIdx, ok := pl.PalTable[key]
 	if !ok {
 		return 0
@@ -666,6 +675,7 @@ type Sprite struct {
 	Size         [2]uint16
 	Offset       [2]int16
 	palidx       int
+	palidxOrig   int // [IKEMEN] real SFFv2 palette index as read from the sprite header; palidx may be clobbered to a boolean during preload (see preloadSff)
 	rle          int
 	coldepth     byte
 	paltemp      []uint32
@@ -678,7 +688,7 @@ func (s *Sprite) isBlank() bool {
 }
 
 func newSprite() *Sprite {
-	return &Sprite{palidx: -1}
+	return &Sprite{palidx: -1, palidxOrig: -1}
 }
 
 /*
@@ -815,6 +825,10 @@ func (s *Sprite) shareCopy(src *Sprite) {
 	// Copy palette index if it's not defined yet
 	if s.palidx < 0 {
 		s.palidx = src.palidx
+	}
+	// [IKEMEN] Same for the preserved real palette index
+	if s.palidxOrig < 0 {
+		s.palidxOrig = src.palidxOrig
 	}
 	s.coldepth = src.coldepth
 
@@ -1148,6 +1162,10 @@ func (s *Sprite) readHeaderV2(r io.Reader, ofs *uint32, size *uint32,
 		return err
 	}
 	s.palidx = int(tmp)
+	// [IKEMEN] Remember the real palette index: preloadSff() later clobbers
+	// palidx into a boolean for 8-bit v2 sprites, which would break palette
+	// group detection (detectPalGroup) on the select screen.
+	s.palidxOrig = int(tmp)
 	if err := read(&tmp); err != nil {
 		return err
 	}
@@ -1568,6 +1586,7 @@ type Sff struct {
 	palList      PaletteList
 	filename     string
 	debugMissing map[[2]uint16]bool // Sprites not found by animations
+	palGroup     int32              // [IKEMEN] detected primary palette group for select-screen palette lookups (0 = group 1)
 }
 
 func newSff() (s *Sff) {
@@ -1892,6 +1911,10 @@ func preloadSff(filename string, char bool, preloadSpr map[[2]uint16]bool) (*Sff
 					} else {
 						spriteList[i].palidx = spriteList[srcIdx].palidx
 					}
+					// [IKEMEN] Mirror the preserved real palette index too
+					if spriteList[srcIdx].palidxOrig >= 0 {
+						spriteList[i].palidxOrig = spriteList[srcIdx].palidxOrig
+					}
 				}
 				switch {
 				case preloadRef[base]:
@@ -2061,6 +2084,57 @@ func preloadSff(filename string, char bool, preloadSpr map[[2]uint16]bool) (*Sff
 		sff.palList = *pl
 	}
 	return sff, selPal, nil
+}
+
+// [IKEMEN] detectPalGroup finds a character's primary palette group by inspecting the
+// palette referenced by a given sprite (normally anim 0's first sprite). This replaces
+// the old hardcoded "group 1" assumption so characters whose palettes live in a high
+// group (e.g. the DBFCI framework's group 30200) get a working select-screen palette
+// menu. Fallback order: requested sprite -> sprite (9000,0) -> group 1.
+func detectPalGroup(sff *Sff, spr [2]uint16) int32 {
+	if sff == nil {
+		return 1
+	}
+	// Reverse map physIdx -> (group,index); PalTable is (group,index) -> physIdx.
+	// On duplicates keep the lowest (group,index) as canonical.
+	type grpIdx struct{ g, i int32 }
+	reverse := make(map[int]grpIdx)
+	for key, phys := range sff.palList.PalTable {
+		if phys < 0 {
+			continue
+		}
+		cand := grpIdx{int32(key[0]), int32(key[1])}
+		if old, ok := reverse[phys]; !ok || cand.g < old.g || (cand.g == old.g && cand.i < old.i) {
+			reverse[phys] = cand
+		}
+	}
+	lookup := func(key [2]uint16) (int32, bool) {
+		sp, ok := sff.sprites[key]
+		if !ok || sp == nil {
+			return 0, false
+		}
+		// [IKEMEN] Prefer the preserved real palette index: on the preload path
+		// palidx is clobbered to a boolean (0/1) for 8-bit v2 sprites, which
+		// would mis-route detection to whatever group owns phys 0/1.
+		idx := sp.palidx
+		if sp.palidxOrig >= 0 {
+			idx = sp.palidxOrig
+		}
+		if idx < 0 {
+			return 0, false
+		}
+		if v, ok := reverse[idx]; ok {
+			return v.g, true
+		}
+		return 0, false
+	}
+	if g, ok := lookup(spr); ok {
+		return g
+	}
+	if g, ok := lookup([2]uint16{9000, 0}); ok {
+		return g
+	}
+	return 1
 }
 
 // Loads all of a v2 SFF's palettes

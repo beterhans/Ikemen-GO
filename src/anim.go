@@ -2079,6 +2079,9 @@ func (a *Anim) Copy() *Anim {
 	copySff.palList.PalTable = srcSff.palList.PalTable
 	copySff.palList.numcols = srcSff.palList.numcols
 	copySff.palList.PalTex = srcSff.palList.PalTex
+	// [IKEMEN] Carry the detected palette group so copied anims keep group-aware
+	// palette lookups (animSetColorPalette).
+	copySff.palGroup = srcSff.palGroup
 	// Serialize frames for NewAnim
 	var frameAnims strings.Builder
 	for _, f := range a.anim.frames {
@@ -2144,6 +2147,7 @@ func (a *Anim) Copy() *Anim {
 
 		dst.Tex = src.Tex
 		dst.palidx = src.palidx
+		dst.palidxOrig = src.palidxOrig
 		dst.coldepth = src.coldepth
 		// Copy arrays (if not slices, this is fine as-is)
 		dst.Offset = src.Offset

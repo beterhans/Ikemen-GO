@@ -1412,6 +1412,16 @@ func systemScriptInit(l *lua.LState) {
 				// Remove base palette
 				if len(char.pal) > 0 && spr.palidx == 0 {
 					spr.Pal = nil
+				} else if len(char.pal) > 0 && char.palGroup > 1 && spr.palidxOrig >= 0 {
+					// [IKEMEN] preloadSff clobbers palidx to a boolean (0/1) for 8-bit
+					// v2 sprites, so a sprite whose real palette is the detected primary
+					// group's base palette keeps palidx==1 and its .Pal here, which would
+					// make animSetColorPalette's paletteMap[0] a no-op. Detect that case
+					// via the preserved real index and treat it as the base palette.
+					if base, ok := copyAnim.anim.sff.palList.PalTable[[2]uint16{uint16(char.palGroup), 1}]; ok && spr.palidxOrig == base {
+						spr.Pal = nil
+						spr.palidx = 0
+					}
 				}
 			}
 			l.Push(newUserData(l, copyAnim))
@@ -1597,7 +1607,14 @@ func systemScriptInit(l *lua.LState) {
 		function animSetColorPalette(anim, paletteId) end*/
 		a, _ := toUserData(l, 1).(*Anim)
 		palNum := int(numArg(l, 2))
-		palIdx := a.anim.palettedata.SelectablePalIndex(palNum)
+		// [IKEMEN] Resolve inside the SFF's detected palette group (select screen
+		// for chars whose palettes live in a high group, e.g. DBFCI's 30200),
+		// instead of the hardcoded group 1.
+		group := int32(1)
+		if a.anim.sff != nil {
+			group = a.anim.sff.palGroup
+		}
+		palIdx := a.anim.palettedata.SelectablePalIndexGroup(palNum, group)
 		if len(a.anim.palettedata.paletteMap) > 0 {
 			a.anim.palettedata.paletteMap[0] = palIdx
 			// SFFv1 may have duplicate base palettes mapped to palette 1.

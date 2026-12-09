@@ -4650,6 +4650,7 @@ type SelectChar struct {
 	pal_defaults  []int32
 	pal_keymap    []int32
 	pal_files     []string
+	palGroup      int32 // [IKEMEN] detected primary palette group (default 1)
 	localcoord    [2]int32
 	portraitscale float32
 	cns_scale     [2]float32
@@ -5012,6 +5013,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 		listSpr[k] = true
 	}
 	tempSff := newSff()
+	var anim0Spr [2]uint16 // [IKEMEN] anim 0's first sprite, used for palette-group detection
 
 	if sc.preloadAnim != "" {
 		animPath := sc.preloadAnim
@@ -5022,6 +5024,14 @@ func (s *Select) preloadCharAssets(ref int) error {
 			}
 			lines, lnidx := SplitAndTrim(str, "\n"), 0
 			at := ReadAnimationTable(sc.def, tempSff, &tempSff.palList, lines, &lnidx, false)
+			// [IKEMEN] Remember anim 0's first sprite so the character's primary
+			// palette group can be detected once the SFF is loaded.
+			if a0 := at.get(0); a0 != nil && len(a0.frames) > 0 {
+				if fr := a0.frames[0]; fr.Group >= 0 && fr.Number >= 0 {
+					anim0Spr = [2]uint16{uint16(fr.Group), uint16(fr.Number)}
+					listSpr[anim0Spr] = true // ensure preloadSff loads this sprite
+				}
+			}
 			for vAnim := range s.charAnimPreload {
 				if animation := at.get(vAnim); animation != nil {
 					localAnims.addAnim(animation, vAnim)
@@ -5059,6 +5069,26 @@ func (s *Select) preloadCharAssets(ref int) error {
 		}
 		// Determine the character's selectable palettes based on the return from preloadSff()
 		if localSff.header.Version[0] != 1 {
+			// [IKEMEN] Auto-detect the character's primary palette group from anim 0's
+			// first sprite (fallback: sprite 9000,0, then group 1). Replaces the old
+			// hardcoded group-1 assumption so characters whose palettes live in a high
+			// group (e.g. the DBFCI framework's 30200) get a working select-screen
+			// palette menu instead of being locked to palette 1.
+			palGroup := detectPalGroup(localSff, anim0Spr)
+			if palGroup < 1 {
+				palGroup = 1
+			}
+			sc.palGroup = palGroup
+			// [IKEMEN] Carry the group on the SFF so select-screen palette
+			// lookups (animSetColorPalette) resolve inside the detected group.
+			localSff.palGroup = palGroup
+			// Palette indices that exist in the detected group
+			groupPals := make(map[int32]bool)
+			for i := 1; i <= sys.cfg.Config.PaletteMax; i++ {
+				if _, ok := localSff.palList.PalTable[[2]uint16{uint16(palGroup), uint16(i)}]; ok {
+					groupPals[int32(i)] = true
+				}
+			}
 			// Merge SFF and ACT indexes
 			defPals := make(map[int32]bool)
 			for _, p := range sc.pal {
@@ -5074,14 +5104,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 			newPal := make([]int32, 0, maxPalSlots)
 			newPalFilesOut := make([]string, 0, maxPalSlots)
 			for i := 1; i <= maxPalSlots; i++ {
-				existsInSff := false
-				for _, sIdx := range selPal {
-					if sIdx == int32(i) {
-						existsInSff = true
-						break
-					}
-				}
-				if defPals[int32(i)] || existsInSff {
+				if defPals[int32(i)] || groupPals[int32(i)] {
 					newPal = append(newPal, int32(i))
 					newPalFilesOut = append(newPalFilesOut, newPalFiles[i-1])
 				}
@@ -5107,6 +5130,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 	dst.anims = localAnims
 	dst.pal = sc.pal
 	dst.pal_files = sc.pal_files
+	dst.palGroup = sc.palGroup
 	s.preloadMu.Unlock()
 	return nil
 }
@@ -6267,13 +6291,23 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 
 	// Setup selected palette
 	selectPalno := 1
+	selectPalGroup := int32(1)
 	if pal, ok := sys.sel.palOverwrite[pn]; ok && pal > 0 {
 		selectPalno = pal
 	} else if !attached {
 		// Get palette number from select screen choice
 		selectPalno = teamSel[memberNo][1]
+		// [IKEMEN] Carry the detected palette group from the select screen so in-game
+		// palette validation / remapping uses the character's real palette group
+		// (e.g. DBFCI's 30200) instead of the hardcoded group 1.
+		sys.selMutex.RLock()
+		if sc := sys.sel.GetChar(teamSel[memberNo][0]); sc != nil {
+			selectPalGroup = sc.palGroup
+		}
+		sys.selMutex.RUnlock()
 	}
 	sys.cgi[pn].palno = int32(selectPalno)
+	sys.cgi[pn].palGroup = selectPalGroup
 
 	// Apply per-launch map overrides prepared from Lua/loadStart.
 	if !attached {
