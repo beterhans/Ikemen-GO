@@ -10,10 +10,12 @@ import (
 	"unsafe"
 
 	//"log"
+	"maps"
 	"math"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"sort"
@@ -4984,6 +4986,11 @@ func (bk *RoundStartBackup) Restore() {
 	sys.lastCharId = bk.lastCharId
 }
 
+type SelectPortrait struct {
+	anim []int32
+	spr  []int32
+}
+
 type SelectChar struct {
 	def           string
 	name          string
@@ -4999,6 +5006,7 @@ type SelectChar struct {
 	pal_sources   map[int]string
 	localcoord    [2]int32
 	portraitscale float32
+	portraits     map[string]SelectPortrait
 	cns_scale     [2]float32
 	anims         PreloadedAnims
 	sff           *Sff
@@ -5391,10 +5399,17 @@ func (s *Select) preloadCharAssets(ref int) error {
 	}
 	sc := s.charlist[ref]
 	localAnims := NewPreloadedAnims()
-	listSpr := make(map[[2]uint16]bool)
-	for k := range s.charSpritePreload {
-		listSpr[k] = true
+	listSpr := maps.Clone(s.charSpritePreload)
+	listAnim := maps.Clone(s.charAnimPreload)
+	for _, portrait := range sc.portraits {
+		if len(portrait.spr) > 0 {
+			listSpr[[2]uint16{uint16(portrait.spr[0]), uint16(portrait.spr[1])}] = true
+		}
+		if len(portrait.anim) > 0 {
+			listAnim[portrait.anim[0]] = true
+		}
 	}
+	loadSpr := maps.Clone(listSpr)
 	tempSff := newSff(SffTypeOther)
 
 	if sc.preloadAnim != "" {
@@ -5405,14 +5420,14 @@ func (s *Select) preloadCharAssets(ref int) error {
 				return err
 			}
 			at := ReadAnimationTable(sc.def, tempSff, &tempSff.palList, str, false)
-			for vAnim := range s.charAnimPreload {
+			for vAnim := range listAnim {
 				if animation := at.get(vAnim); animation != nil {
 					localAnims.addAnim(animation, vAnim)
 					for _, fr := range animation.frames {
 						if fr.Group < 0 || fr.Number < 0 {
 							continue
 						}
-						listSpr[[2]uint16{uint16(fr.Group), uint16(fr.Number)}] = true
+						loadSpr[[2]uint16{uint16(fr.Group), uint16(fr.Number)}] = true
 					}
 				}
 			}
@@ -5434,7 +5449,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 		}
 		if err := LoadFile(&spritePath, []string{sc.def, "", "data/"}, "", func(file string) error {
 			var err error
-			localSff, selPal, err = preloadSff(file, SffTypeChar, listSpr, selectableKeys)
+			localSff, selPal, err = preloadSff(file, SffTypeChar, loadSpr, selectableKeys)
 			if err != nil {
 				return err
 			}
@@ -5443,7 +5458,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 			return err
 		}
 		localAnims.updateSff(localSff)
-		for k := range s.charSpritePreload {
+		for k := range listSpr {
 			localAnims.addSprite(localSff, k[0], k[1])
 		}
 		// Determine the character's selectable palettes based on the return from preloadSff()
@@ -5466,7 +5481,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 		// Make a dummy SFF
 		localSff = newSff(SffTypeOther)
 		localAnims.updateSff(localSff)
-		for k := range s.charSpritePreload {
+		for k := range listSpr {
 			localAnims.addSprite(localSff, k[0], k[1])
 		}
 	}
@@ -5757,6 +5772,28 @@ func readSffPaletteKey(value string) ([2]uint16, bool) {
 	return [2]uint16{uint16(g), uint16(n)}, gErr == nil && nErr == nil
 }
 
+func readSelectPortrait(section IniSection, role string) SelectPortrait {
+	var params AnimationCharPreloadProperties
+	read := func(name string) bool {
+		key := role + "." + name
+		value := strings.TrimSpace(section[key])
+		if value == "" {
+			return false
+		}
+		field, property, ok := findFieldByINITag(reflect.ValueOf(&params), name)
+		// Use the screenpack's value parser without registering a global preload
+		return ok && setFieldValue(field, value, property.Tag.Get("default"), key, "", "") == nil
+	}
+	var portrait SelectPortrait
+	if read("anim") && len(params.Anim) == 1 && params.Anim[0] >= 0 {
+		portrait.anim = params.Anim
+	}
+	if read("spr") && len(params.Spr) == 2 && params.Spr[0] >= 0 && params.Spr[0] < 0xFFFF && params.Spr[1] >= 0 && params.Spr[1] <= 0xFFFF {
+		portrait.spr = params.Spr
+	}
+	return portrait
+}
+
 func (s *Select) AddChar(def string) *SelectChar {
 	tnow := time.Now()
 	s.charlist = append(s.charlist, *newSelectChar())
@@ -5818,6 +5855,7 @@ func (s *Select) AddChar(def string) *SelectChar {
 
 	lines, lnidx := SplitAndTrim(charDefContent, "\n"), 0
 	info, files, keymap, arcade := true, true, true, true
+	portraitSections := make(map[string]bool)
 	hasMusic := false
 	lanInfo, lanFiles, lanKeymap, lanArcade := true, true, true, true
 	langPrefix := sys.cfg.Config.Language + "."
@@ -5878,6 +5916,41 @@ func (s *Select) AddChar(def string) *SelectChar {
 					fnt_orig[fIdx][0] = isec[fmt.Sprintf("font%v", fIdx)]
 					fnt_orig[fIdx][1] = isec[fmt.Sprintf("fnt_height%v", fIdx)]
 				}
+			}
+
+		case "select ", "vs ", "victory ", "hiscore ":
+			sub := strings.TrimSpace(subname)
+			section := "screen"
+			if baseName == "hiscore " {
+				section = "info"
+			}
+			if !strings.EqualFold(sub, section) && !(baseName == "select " && strings.EqualFold(sub, "portraits")) {
+				continue
+			}
+			if localized, exists := portraitSections[baseName]; exists && (localized || !isLan) {
+				continue
+			}
+			portraitSections[baseName] = isLan
+			roles := []string{"face"}
+			if baseName != "hiscore " {
+				roles = append(roles, "face2")
+			}
+			prefix := strings.TrimSpace(baseName) + "."
+			if baseName == "select " {
+				roles = append(roles, "portrait", "face.done", "face2.done", "palmenu.preview", "palmenu.preview2")
+				prefix = ""
+			}
+			for _, role := range roles {
+				portrait := readSelectPortrait(isec, role)
+				key := prefix + role
+				if len(portrait.anim) == 0 && len(portrait.spr) == 0 {
+					delete(sc.portraits, key)
+					continue
+				}
+				if sc.portraits == nil {
+					sc.portraits = make(map[string]SelectPortrait)
+				}
+				sc.portraits[key] = portrait
 			}
 
 		case "palette ": // Note space
