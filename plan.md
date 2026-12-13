@@ -114,11 +114,17 @@ so there's nothing to "merge" — we must adapt the fork features to the new eng
 - Formula lives in user char `helpers.st` (states 7660/7666/7667/7670/7675 — see wiki).
   Field-test across stages (16:9 ± stage zoom, 4:3 no-zoom).
 
-**Task B — select-grid perspective.** Grid cells draw via Lua `f_animPosDraw`
-(`animAddPos`+`animDraw`, 2D) but come out perspective-projected. The Dec renderer added
-`applyProjection` (render.go: mode 0=flat, 1/2=frustum) + motif `Projection`/`Focallength`
-(AnimationProperties, default orthographic). Find why select cells get projectionMode≠0
-(fork grid code merged into rewritten motif.go, or anim inherits projection) and force flat.
+**Task B — select-grid perspective. RESOLVED 2026-12-13 (no engine change).**
+Root cause: upstream `b2a041c9` "scale screenpack and text focallength by localcoord"
+(+`1827036b`) made `Anim.Draw` do `fLength = a.fLength / a.localScale` (was: pass `a.fLength`
+directly). The `ikemen1` screenpack (`localcoord 1280×720` → localScale 3) had `focallength 50`
+for grid cells, so the Dec engine rendered ~3× stronger perspective than July. The grid is an
+intentional 3D "fan/wall" design (`cell.*-0..9`: xangle 10, perspective, per-row scale/spacing) —
+NOT a bug to "force flat". Fix: user copied the **latest nightly's `ikemen1` screenpack** (every
+focallength ×3: cell 50→150, face2 400→1200, teammenu 200→600) and re-added `totalrows=64` +
+`scroll=vertical`. Renders correctly on the fork engine (which already has `b2a041c9`). Old
+screenpack kept as Arm Mac `data/ikemen1/system_bak.def`. Lua side was byte-identical old vs new
+(updateDrawList/batchDraw/t_gridView) — break was purely the Go focal-length semantics.
 
 **Tradeoff:** staying on Dec keeps #4269 + upstream fixes; the cost is reworking these two
 features. Documented in AGENTS.md.
@@ -134,10 +140,11 @@ features. Documented in AGENTS.md.
   already has the new camera model (screen-space zoom `pos`, `groundLevelAt`, etc. from
   `90a85e3f`+), so the old formula computes wrong positions. The excluded range was only the
   refactor's tail. → moved to Step 2.
-- [ ] Select-grid scroll + dummyrow/skiprow still work. *(manual)* → **FAILED 2026-12-13**:
-  grid renders with a 3D perspective tilt (see Arm Mac `Ikemen_GO000.png`). The Dec motif/
-  rendering rewrite (`motif.go +847`, `render_vk.go +2954`, `render.go +550`) added a
-  `Projection` system; grid cells come out perspective-projected. → moved to Step 2.
+- [x] Select-grid scroll + dummyrow/skiprow still work. → **RESOLVED 2026-12-13**: the 3D
+  perspective tilt was the screenpack's intended design; it rendered ~3× too strong because
+  upstream `b2a041c9` divides focallength by localScale. Fixed by adopting the nightly `ikemen1`
+  screenpack (focallength ×3) + re-adding `totalrows=64`/`scroll=vertical`. No engine change.
+  (See Task B above.) Scroll + dummyrow/skiprow confirmed working by user.
 - [x] Synced to Arm Mac (`sync_to_armgame.sh`).
 - [x] AGENTS.md + both wikis updated.
 - [ ] Pushed to fork. *(force-push needed — ahead 914 / behind 167; pending user go-ahead)*
