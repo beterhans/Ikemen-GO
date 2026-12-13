@@ -7535,6 +7535,15 @@ func (z *ZoomEffect) drawCamera(x, y, scl float32) (dx, dy, dscl float32) {
 }
 
 // Compute the camera position and scale used for sys.draw()
+//
+// Restores the 1.0.0 ZoomEffect.apply() semantics so the pin-the-player Zoom
+// formula in character content (e.g. Ryu Helpers.st: Pos = (..., (Pos Y + o) *
+// scale * CameraZoom^2 - CameraPosY * CameraZoom)) keeps working on the Dec
+// camera model. In 1.0 pos is in world units and the camera Y is offset directly
+// (dy = y + curPos[1]/scl); the Dec rewrite moved pos to screen units and
+// re-derived dy through cam.Scale/dscl, which changed the formula's result.
+// The result is still cached in resultPos/resultScale for drawCamera() and the
+// storyboard's stage-space placement. See plan.md Task A.
 func (z *ZoomEffect) computeCamera(x, y, scl float32) (dx, dy, dscl float32) {
 	dx, dy, dscl = x, y, scl
 
@@ -7545,56 +7554,27 @@ func (z *ZoomEffect) computeCamera(x, y, scl float32) (dx, dy, dscl float32) {
 
 	finalScale := z.curScale * scl
 
-	// Scale limits
-	dscl = finalScale / sys.cam.BaseScale()
-	if z.cameraBound {
-		// The zoomed view has to fit inside the unzoomed one, so it can never be wider
-		dscl = Max(dscl, scl)
-	}
+	// Apply position limits
 	if z.stageBound {
-		dscl = Max(dscl, sys.cam.MinZoomScale())
-	}
+		dscl = Max(sys.cam.MinScale, finalScale/sys.cam.BaseScale())
 
-	// Position limits
-	// Pos is in screen units relative to the camera center, like screen space in explods
-	dx = x + z.curPos[0]/sys.cam.Scale
+		if z.cameraBound {
+			zoomedViewWidth := float32(sys.gameWidth) / finalScale
+			minCamX := x - (sys.cam.halfWidth/scl - zoomedViewWidth/2)
+			maxCamX := x + (sys.cam.halfWidth/scl - zoomedViewWidth/2)
+			intermediateTargetX := x + z.curPos[0]/scl
+			dx = Clamp(intermediateTargetX, minCamX, maxCamX)
+		} else {
+			dx = x + z.curPos[0]/scl
+		}
 
-	if z.cameraBound {
-		windowHalfWidth := Max(0, sys.cam.halfWidth/scl-sys.cam.halfWidth/dscl)
-		dx = Clamp(dx, x-windowHalfWidth, x+windowHalfWidth)
-	}
-
-	if z.stageBound {
 		dx = sys.cam.XBound(dscl, dx)
+	} else {
+		dscl = finalScale / sys.cam.BaseScale()
+		dx = x + z.curPos[0]/scl
 	}
 
-	// Keep smoothing continuous with what was actually visible, not the unclamped target
-	z.curPos[0] = (dx - x) * sys.cam.Scale
-
-	// cam.Pos[1] is stored pre-multiplied by scale (see camera.go's boundY), unlike Pos[0].
-	// Work in world units, then re-apply the zoom's scale.
-	baseY := y / scl
-	camWorldY := baseY + z.curPos[1]/sys.cam.Scale
-
-	// The camera's Y sits on the ground line, not the screen centre, so the
-	// room above and below it isn't the same
-	above := sys.cam.GroundLevel()
-	below := float32(sys.gameHeight) - above
-
-	if z.cameraBound {
-		// Keep the zoomed view inside what the unzoomed camera showed
-		slack := Max(0, 1/scl-1/dscl)
-		camWorldY = Clamp(camWorldY, baseY-above*slack, baseY+below*slack)
-	}
-
-	if z.stageBound {
-		camWorldY = sys.cam.YBound(dscl, camWorldY)
-	}
-
-	// Same as X: smooth from what was actually visible
-	z.curPos[1] = (camWorldY - baseY) * sys.cam.Scale
-
-	dy = camWorldY * dscl
+	dy = y + z.curPos[1]/scl
 
 	z.resultPos, z.resultScale = [2]float32{dx, dy}, dscl
 	return

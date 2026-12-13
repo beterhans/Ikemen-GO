@@ -102,17 +102,24 @@ dd78b8f6 feat: use recorded palettes for ranking portraits
 The Dec base (`3e9d8f93`) already contains the camera-model + motif/rendering rewrites,
 so there's nothing to "merge" — we must adapt the fork features to the new engine:
 
-**Task A — zoom pin-the-player formula.** Re-derive for the new camera model:
-- `pos` is now **screen space** (`computeCamera`: `camWorldY = y/scl + pos[1]/Scale`;
-  the old `pos·scale` pre-multiply is gone).
-- Triggers: `CameraZoom` = `cam.Scale`; `CameraPosY` =
-  `(cam.Pos[1] + aspectcorrection + zoomanchorcorrection)/localscl`.
-- Ground line is scale-dependent: `groundLevelAt(scl)` /
-  `zoomAnchorCorrection(Scale/BaseScale())` (0 when zoomanchor off — our test case).
-- `camerabound`/`stagebound` default **true** and clamp pan/scale; disable per-sctrl.
-- `camScale = scl·BaseScale() = Scale` (= old CameraZoom).
-- Formula lives in user char `helpers.st` (states 7660/7666/7667/7670/7675 — see wiki).
-  Field-test across stages (16:9 ± stage zoom, 4:3 no-zoom).
+**Task A — zoom pin-the-player formula. IMPLEMENTED 2026-12-13 (revert to 1.0.0 semantics).**
+Decision: instead of re-deriving the formula for the new screen-space camera (would require
+editing ~442 char files), **revert the engine to 1.0.0 zoom semantics** so the existing
+`Pos = (…, (Pos Y + o)·scale·CameraZoom² − CameraPosY·CameraZoom)` formula works unchanged.
+Verified the zoom sctrl, `CameraZoom`/`CameraPosY`/`screenpos` triggers, `DrawList.draw` render
+formula, `cam.Pos[1]` (pre-multiplied by scale) and `boundY` are ALL identical 1.0.0 vs Dec —
+the regression is exactly two upstream changes:
+1. `computeCamera()` (Dec) replaced 1.0.0 `apply()`: pos moved world→screen units
+   (`dy=(y/scl + curPos[1]/cam.Scale)·dscl` vs 1.0 `dy = y + curPos[1]/scl`), commits
+   `8efc2c99`+`f05f7700`. → **reverted** `computeCamera` body to 1.0.0 `apply` (kept
+   `resultPos`/`resultScale` caching for `drawCamera` + storyboard).
+2. `screenPosX/Y()` made zoom-aware (read `zoom.resultPos`), commit `d632ba83` "like Mugen" —
+   changed the formula's `Pos Y` **input**. 1.0.0 (and every other screenpos-edge trigger) use
+   base `cam.ScreenPos`. → **reverted** both to `c.pos[i]·localscl − cam.ScreenPos[i]`.
+Notes: `zoomanchorcorrection` conditional on `zoomanchor` in both (0 when off — our stages);
+`BaseScale()`=1 default so X path matches; user formula uses `CameraBound=0`/`StageBound=0` so
+the bound paths (MinScale/XBound differ) don't run. `MinZoomScale`/`YBound` now unused (harmless).
+Build: universal `--deploy`. **Pending: user field-test on Ryu (super zoom pin) across stages.**
 
 **Task B — select-grid perspective. RESOLVED 2026-12-13 (no engine change).**
 Root cause: upstream `b2a041c9` "scale screenpack and text focallength by localcoord"

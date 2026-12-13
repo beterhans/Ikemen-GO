@@ -6688,16 +6688,18 @@ func (c *Char) roundsWon() int32 {
 // In Mugen 1.1, these don't work seem to work quite right when zoom scale is actually used
 // But we need them to do more or less the same for backward compatibility
 // Perhaps Ikemen could have some new trigger that did return the rendering position of the chars
+//
+// Reverted to the 1.0.0 base-camera form (cam.ScreenPos, no zoom adjustment). The
+// zoom-aware version (reading zoom.resultPos, commit d632ba83 "like Mugen") changed the
+// Pos Y/Pos X input of the pin-the-player Zoom formula used by ~442 char files, breaking
+// it on the Dec camera model. Every other screenpos-edge trigger already uses cam.ScreenPos,
+// so this is also the consistent choice. See plan.md Task A.
 func (c *Char) screenPosX() float32 {
-	scaledOffset := sys.cam.Offset[0] / sys.zoom.resultScale
-	camLeft := sys.zoom.resultPos[0] - scaledOffset - sys.cam.halfWidth/sys.zoom.resultScale
-	return c.pos[0] - camLeft/c.localscl
+	return (c.pos[0]*c.localscl - sys.cam.ScreenPos[0]) // * sys.cam.Scale
 }
 
 func (c *Char) screenPosY() float32 {
-	groundRef := sys.cam.GroundLevel() + sys.cam.Offset[1]
-	camTop := (sys.zoom.resultPos[1] - groundRef) / sys.zoom.resultScale
-	return c.pos[1] - camTop/c.localscl
+	return (c.pos[1]*c.localscl - sys.cam.ScreenPos[1]) // * sys.cam.Scale
 }
 
 func (c *Char) screenHeight() float32 {
