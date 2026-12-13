@@ -2,7 +2,7 @@
 
 **Branch:** `beterhans-IntelMac-v1`
 **Date:** 2026-12-13
-**Status:** 🔄 In progress — Step 1 (palette fix, camera excluded)
+**Status:** 🔄 Step 1 nearly complete — rebase + #4269 + build + sync + docs done; pending in-game test + push
 
 ---
 
@@ -114,12 +114,14 @@ on camera/render code; future upstream merges will conflict there. Documented
 in AGENTS.md so it's not re-merged accidentally.
 
 ## 5. Verification checklist (Step 1)
-- [ ] Rebase completes; `6e049ae4` dropped; 24→23 unique commits + #4269's 11.
-- [ ] `go build` clean.
-- [ ] Universal app builds + deploys.
-- [ ] MISAKA select palette menu = 36 pals (30200), preview recolors.
-- [ ] DBFCI char w/o group-1 previews own group.
-- [ ] In-game palettes correct.
-- [ ] Zoom pin-the-player still works.
-- [ ] Select-grid scroll + dummyrow/skiprow still work.
-- [ ] Synced to Arm Mac; AGENTS.md + wikis updated; pushed to fork.
+- [x] Rebase completes; `6e049ae4` dropped; 21 fork commits + #4269's 11 replayed onto `3e9d8f93` (32 total).
+- [x] `go build` clean.
+- [x] Universal app builds + deploys (`x86_64 arm64`, old app moved aside).
+- [ ] MISAKA select palette menu = 36 pals (30200), preview recolors. *(manual — Arm Mac)*
+- [ ] DBFCI char w/o group-1 previews own group. *(manual)*
+- [ ] In-game palettes correct. *(manual)*
+- [ ] Zoom pin-the-player still works. *(manual)*
+- [ ] Select-grid scroll + dummyrow/skiprow still work. *(manual)*
+- [x] Synced to Arm Mac (`sync_to_armgame.sh`).
+- [x] AGENTS.md + both wikis updated.
+- [ ] Pushed to fork. *(force-push needed — ahead 914 / behind 167; pending user go-ahead)*
