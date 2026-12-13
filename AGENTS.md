@@ -133,3 +133,14 @@ bash build/add_to_select.sh [GAME_DIR] [--apply|--dry-run|-n] [--addalldef]
 
 See `build/add_to_select.md` for the internals (data flow, stage classes,
 dedup keys, the fd-3/stdin prompt rule, gotchas).
+
+## Screenpack focallength & localcoord (Dec-2026 engine change)
+
+Upstream `b2a041c9` + `1827036b` made `Anim.Draw` divide `focallength` by `localScale`
+(`SetLocalcoord`: `localScale = v/320`, v = width, or height·4/3 when wider than 4:3;
+1280×720 → **3**). Screenpacks authored pre-Dec (e.g. `ikemen1` grid `focallength = 50`)
+therefore render **too-strong perspective** on the Dec engine. **Fix:** multiply every
+screenpack `focallength` by `localScale` (×3 for 1280×720) — the nightly `ikemen1` does this
+(cell 50→150, face2 400→1200, teammenu 200→600). No engine change needed; the 3D select grid
+(`cell.*-N`) is intentional screenpack design, not a bug. Details: wiki
+`concepts/ikemen-go-screenpack-focallength`; this fork: `PLAN.md` Task B (resolved).
