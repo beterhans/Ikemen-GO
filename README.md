@@ -37,6 +37,25 @@ glTF 3D stages (e.g. `VP2_Dipan_Castle`) now load and render on macOS Vulkan:
   Intel GPUs read garbage uniforms and 3D stages rendered as a solid/garbled
   colour (Apple GPUs happened to tolerate it).
 
+### Zoom camera (pin-the-player)
+Characters in this fork's content keep the fighter pinned on-screen during
+supers/criticals with a `type = Zoom` `Pos` formula (`fvar(22)` = zoom level;
+~442 char files, e.g. `Ryu/States/Helpers.st`). Upstream's Dec-2026 camera
+rewrite broke that formula two ways:
+
+1. `computeCamera()` replaced 1.0.0's `apply()`, moving zoom `pos` from **world
+   units** to **screen units**.
+2. `screenPosX/Y()` became zoom-aware (read `zoom.resultPos`), changing the
+   formula's `Pos Y` input.
+
+This fork **reverts both to 1.0.0 semantics** (commit `7f417ede`, no content
+change needed): `screenPosX/Y` use the base `cam.ScreenPos`, and
+`computeCamera`'s body is 1.0.0's `apply` again — while keeping the
+`resultPos`/`resultScale` cache for `drawCamera`/storyboard. Safe because the
+formula uses `CameraBound=0`/`StageBound=0` (bound paths never run) and
+`zoomanchor` is off. Details: `plan.md` Task A and the wiki page
+`concepts/ikemen-go-zoom-pin-the-player`.
+
 ### Scrollable character-select grid
 In the motif's `system.def`, `[Select Info]`:
 - `rows` / `columns` — the **visible** viewport.
