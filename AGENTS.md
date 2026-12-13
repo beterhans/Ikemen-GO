@@ -144,3 +144,19 @@ screenpack `focallength` by `localScale` (×3 for 1280×720) — the nightly `ik
 (cell 50→150, face2 400→1200, teammenu 200→600). No engine change needed; the 3D select grid
 (`cell.*-N`) is intentional screenpack design, not a bug. Details: wiki
 `concepts/ikemen-go-screenpack-focallength`; this fork: `PLAN.md` Task B (resolved).
+
+## Zoom pin-the-player (Dec camera revert)
+
+The fork's characters keep the fighter pinned on-screen during supers/criticals with a
+`type = Zoom` `Pos` formula (`fvar(22)` = zoom level; ~442 char files, e.g. `Ryu/States/Helpers.st`
+`[State Apply Zoom]`). The Dec camera rewrite silently broke it two ways: (1) `computeCamera()`
+replaced 1.0.0's `apply()`, moving zoom `pos` from **world units** (`dy = y + curPos[1]/scl`) to
+**screen units** (`8efc2c99`+`f05f7700`); (2) `screenPosX/Y()` became **zoom-aware** (read
+`zoom.resultPos`, `d632ba83` "like Mugen"), changing the formula's `Pos Y` input. **Fix (commit
+`7f417ede`, no content change):** revert 3 functions to 1.0.0 semantics — `screenPosX/Y` back to
+`c.pos[i]·localscl − cam.ScreenPos[i]`, and `computeCamera`'s body back to 1.0.0 `apply` (keeping
+the `resultPos`/`resultScale` cache for `drawCamera`/storyboard). Safe because the formula uses
+`CameraBound=0`/`StageBound=0` (bound paths never run) and `zoomanchor` is off. Verified the zoom
+sctrl, `CameraZoom`/`CameraPosY`/`screenpos` triggers, `DrawList.draw`, `cam.Pos[1]` and `boundY`
+are identical 1.0.0 vs Dec. Field-tested OK on Arm Mac 2026-12-13. Details: wiki
+`concepts/ikemen-go-zoom-pin-the-player`; this fork: `plan.md` Task A.

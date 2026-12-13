@@ -119,7 +119,8 @@ the regression is exactly two upstream changes:
 Notes: `zoomanchorcorrection` conditional on `zoomanchor` in both (0 when off — our stages);
 `BaseScale()`=1 default so X path matches; user formula uses `CameraBound=0`/`StageBound=0` so
 the bound paths (MinScale/XBound differ) don't run. `MinZoomScale`/`YBound` now unused (harmless).
-Build: universal `--deploy`. **Pending: user field-test on Ryu (super zoom pin) across stages.**
+Build: universal `--deploy`. **CONFIRMED WORKING 2026-12-13** — user field-tested on Arm Mac
+(Ryu super/critical zoom pin) after `sync_to_armgame.sh`; player stays pinned like 1.0. Commit `7f417ede`.
 
 **Task B — select-grid perspective. RESOLVED 2026-12-13 (no engine change).**
 Root cause: upstream `b2a041c9` "scale screenpack and text focallength by localcoord"
