@@ -22,6 +22,18 @@ doesn't re-apply or conflict on already-merged work.
   - ⚠️ Expect a conflict with `37668c4c` (Intel uniform-buffer alignment), which
     touches the same `render_vk.go` / `model.go` code.
 
+- **PR #4269** — `feat: map palette slots to SFFv2 palettes` (rakieldev/feat1, 11 commits)
+  - **Adopted 2026-12-13** by cherry-picking `48cf75e1..526915ac` onto the rebased
+    branch (clean, no conflicts). Fixes #4257: select-screen palette menus for
+    characters whose SFF stores palettes in high groups (DBFCI 30100–30700, e.g.
+    MISAKA's `pal1..N = 30200, N`). DEF `palN = group, index` → `selectableKeys`,
+    on-demand ACT loading, sprite-0,0 fallback.
+  - **Supersedes** the fork's own group-aware palette fix `6e049ae4` (`palidxOrig` /
+    `detectPalGroup`), which was **dropped** during the 2026-12-13 rebase.
+  - ⚠️ Adopted **without** the Dec-12 camera refactor (`fef80be9`…`9e075c65`, PotS):
+    that refactor breaks the `type = zoom` pin-the-player formula. Merging it and
+    re-deriving the zoom formula is deferred to **step 2** (see `PLAN.md`).
+
 ## Build (macOS)
 | Goal | Command |
 |---|---|
