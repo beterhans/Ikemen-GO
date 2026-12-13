@@ -2,7 +2,10 @@
 
 **Branch:** `beterhans-IntelMac-v1`
 **Date:** 2026-12-13
-**Status:** 🔄 Step 1 nearly complete — rebase + #4269 + build + sync + docs done; pending in-game test + push
+**Status:** ⚠️ Step 1 rebase done + #4269 works (palettes OK), but in-game test found the
+`3e9d8f93` base ALREADY contains a camera-model + motif/rendering rewrite (beyond the
+excluded `fef80be9…9e075c65` tail) that breaks the zoom formula AND the select grid.
+**User decision 2026-12-13: stay on December base, rework the features (Step 2 now ACTIVE).**
 
 ---
 
@@ -94,24 +97,31 @@ dd78b8f6 feat: use recorded palettes for ranking portraits
   def `palN = group, index` entries (already added to MISAKA). Other DBFCI
   chars may need the same def entries.
 
-## 4. Step 2 — camera refactor + zoom formula  (LATER, separate project)
+## 4. Step 2 — rework fork features for the Dec engine  (ACTIVE)
 
-When convenient, merge the camera refactor and re-derive the zoom formula:
-- Merge upstream (incl. `fef80be9`…`9e075c65`) — removes the permanent
-  camera divergence and picks up upstream camera fixes.
-- Re-derive the pin-the-player formula for the new model:
-  - `pos` is now **screen space** (old `pos·scale` pre-multiply removed).
-  - Ground line is scale-dependent: `groundLevelAt(scl)` /
-    `zoomAnchorCorrection(Scale/BaseScale())` (returns 0 when zoomanchor off —
-    our test case).
-  - New `camerabound`/`stagebound` (default true) clamp pan/scale; can be
-    disabled per-sctrl. Zoom-in is not blocked.
-  - Divisor works out to `camScale = scl·BaseScale() = Scale` (= old CameraZoom).
-- Field-test across stages (16:9 ± stage zoom, 4:3 no-zoom) like the wiki did.
+The Dec base (`3e9d8f93`) already contains the camera-model + motif/rendering rewrites,
+so there's nothing to "merge" — we must adapt the fork features to the new engine:
 
-**Tradeoff accepted in Step 1:** excluding the refactor = permanent divergence
-on camera/render code; future upstream merges will conflict there. Documented
-in AGENTS.md so it's not re-merged accidentally.
+**Task A — zoom pin-the-player formula.** Re-derive for the new camera model:
+- `pos` is now **screen space** (`computeCamera`: `camWorldY = y/scl + pos[1]/Scale`;
+  the old `pos·scale` pre-multiply is gone).
+- Triggers: `CameraZoom` = `cam.Scale`; `CameraPosY` =
+  `(cam.Pos[1] + aspectcorrection + zoomanchorcorrection)/localscl`.
+- Ground line is scale-dependent: `groundLevelAt(scl)` /
+  `zoomAnchorCorrection(Scale/BaseScale())` (0 when zoomanchor off — our test case).
+- `camerabound`/`stagebound` default **true** and clamp pan/scale; disable per-sctrl.
+- `camScale = scl·BaseScale() = Scale` (= old CameraZoom).
+- Formula lives in user char `helpers.st` (states 7660/7666/7667/7670/7675 — see wiki).
+  Field-test across stages (16:9 ± stage zoom, 4:3 no-zoom).
+
+**Task B — select-grid perspective.** Grid cells draw via Lua `f_animPosDraw`
+(`animAddPos`+`animDraw`, 2D) but come out perspective-projected. The Dec renderer added
+`applyProjection` (render.go: mode 0=flat, 1/2=frustum) + motif `Projection`/`Focallength`
+(AnimationProperties, default orthographic). Find why select cells get projectionMode≠0
+(fork grid code merged into rewritten motif.go, or anim inherits projection) and force flat.
+
+**Tradeoff:** staying on Dec keeps #4269 + upstream fixes; the cost is reworking these two
+features. Documented in AGENTS.md.
 
 ## 5. Verification checklist (Step 1)
 - [x] Rebase completes; `6e049ae4` dropped; 21 fork commits + #4269's 11 replayed onto `3e9d8f93` (32 total).
@@ -120,8 +130,14 @@ in AGENTS.md so it's not re-merged accidentally.
 - [ ] MISAKA select palette menu = 36 pals (30200), preview recolors. *(manual — Arm Mac)*
 - [ ] DBFCI char w/o group-1 previews own group. *(manual)*
 - [ ] In-game palettes correct. *(manual)*
-- [ ] Zoom pin-the-player still works. *(manual)*
-- [ ] Select-grid scroll + dummyrow/skiprow still work. *(manual)*
+- [ ] Zoom pin-the-player still works. *(manual)* → **FAILED 2026-12-13**: base `3e9d8f93`
+  already has the new camera model (screen-space zoom `pos`, `groundLevelAt`, etc. from
+  `90a85e3f`+), so the old formula computes wrong positions. The excluded range was only the
+  refactor's tail. → moved to Step 2.
+- [ ] Select-grid scroll + dummyrow/skiprow still work. *(manual)* → **FAILED 2026-12-13**:
+  grid renders with a 3D perspective tilt (see Arm Mac `Ikemen_GO000.png`). The Dec motif/
+  rendering rewrite (`motif.go +847`, `render_vk.go +2954`, `render.go +550`) added a
+  `Projection` system; grid cells come out perspective-projected. → moved to Step 2.
 - [x] Synced to Arm Mac (`sync_to_armgame.sh`).
 - [x] AGENTS.md + both wikis updated.
 - [ ] Pushed to fork. *(force-push needed — ahead 914 / behind 167; pending user go-ahead)*
