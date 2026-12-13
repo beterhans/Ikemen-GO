@@ -1,216 +1,125 @@
-# PLAN — Scrollable Character-Select Grid
+# PLAN — Adopt upstream palette fix (#4269), keep zoom working
 
-**Branch:** `betterhans-IntelMac-v1`
-**Date:** 2026-12-03
-**Status:** ✅ Done — implemented, built as **1.0-b1** (universal), tested, committed & pushed.
+**Branch:** `beterhans-IntelMac-v1`
+**Date:** 2026-12-13
+**Status:** 🔄 In progress — Step 1 (palette fix, camera excluded)
 
 ---
 
 ## 1. Goal
 
-Today the character-select screen shows a fixed grid of `rows × columns`
-cells (default `10 × 8 = 80`). Collectors with more characters must shrink the
-cells to fit everyone.
+Upstream merged **PR #4269** (2026-12-12), which fixes our issue #4257
+(high-group SFF palettes, e.g. DBFCI group 30200) the *official* way:
+DEF `palN = group, index` → `selectableKeys` map, on-demand ACT loading,
+sprite-`0,0` fallback. Our own fix (commit `6e049ae4`) is now superseded.
 
-Make the grid **scrollable**:
+We want to:
+1. **Roll back** our palette changes (`6e049ae4`).
+2. **Adopt** upstream #4269 so the `pal1 = 30200, N` def entries we added
+   to MISAKA (and other DBFCI chars) actually work.
+3. **Keep the zoom technique working** — upstream's Dec-12 camera refactor
+   (`fef80be9`…`9e075c65`) broke the `type = zoom` pin-the-player formula
+   (see LLM_Wiki `IKEMEN-GO Camera & Zoom`). The refactor landed *before*
+   #4269, so it can be excluded while still taking #4269.
 
-- `rows` / `columns` → the **visible viewport** only.
-- New params → the **full (scrollable) grid size** + **scroll direction**.
-- Extra slots beyond the viewport become reachable by scrolling.
+The two concerns are **separable**: #4269 touches no camera code.
 
-## 2. Design (confirmed with user)
+## 2. Key facts (verified)
 
-New `[Select Info]` parameters (in the motif `system.def`):
+| Item | Value |
+|---|---|
+| Current HEAD (before rebase) | `6e049ae4` (our palette fix — to be dropped) |
+| July merge-base | `f1085032` (2026-07-26) |
+| Our commits ahead / already-upstream / unique | 167 / 143 / **24** |
+| Rebase target (pre-camera-refactor) | `3e9d8f93` (Dec 12 10:21, parent of `fef80be9`) |
+| Camera refactor to EXCLUDE | `fef80be9`…`9e075c65` (8 commits, by PotS) |
+| #4269 merge commit | `b12ac08a` (do **not** cherry-pick the merge) |
+| #4269 parent | `48cf75e1` (Dec 11) |
+| #4269 commits to cherry-pick | `48cf75e1..526915ac` = **11 commits**, no camera |
+| None of our 24 unique commits touch zoom/camera | confirmed |
 
-| Param       | Type   | Default | Meaning |
-|-------------|--------|---------|---------|
-| `totalrows` | int    | `0`     | Total grid rows. `0` → = `rows` |
-| `totalcols` | int    | `0`     | Total grid columns. `0` → = `columns` |
-| `scroll`    | string | `none`  | `none` \| `vertical` \| `horizontal` \| `both` |
-
-Semantics:
-- `scroll = none` → behaves exactly like before (grid = viewport).
-- `scroll = vertical` → `totalrows` rows tall, `columns` wide; viewport shows
-  `rows` at a time.
-- `scroll = horizontal` → `rows` tall, `totalcols` wide; viewport shows
-  `columns` at a time.
-- `scroll = both` → 2-D grid larger than the viewport in both axes.
-- Cell index base changes from `columns` to `totalcols` everywhere.
-- If `select.def` defines more slots than `totalrows*totalcols`, the total grid
-  auto-expands (along the scroll axis) so every slot stays reachable.
-
-Example:
-
-```ini
-[Select Info]
-rows = 10          ; visible viewport
-columns = 8        ; visible viewport
-totalcols = 24     ; full grid = 10 x 24 = 240 slots
-scroll = horizontal
+### #4269 commits (cherry-pick order)
+```
+fc2a6710 feat: map palette slots to SFFv2 palettes        <- the #4257 fix
+802cae1d feat: override motif portraits from character defs
+bd96e94f feat: override motif offsets and scale from character defs
+badc8b17 fix: fall back to sprite 0,0 for SFFv2 portrait palettes
+a7061799 fix: lifebar face.anim
+8066caf6 feat: override lifebar portraits from character defs
+1678cfe7 feat: apply character palette to ranking portraits
+f6fd35c3 feat: save palette slots in ranking records
+dd78b8f6 feat: use recorded palettes for ranking portraits
+32627b84 fix: hide round.default.anim during the single-round call
+526915ac fix: inherit applypal for secondary portraits
 ```
 
-## 3. Where the grid lives (analysis)
+## 3. Step 1 — palette fix now, camera excluded  (DO NOW)
 
-- **Go** — `src/motif.go` `SelectInfoProperties`: parses `[Select Info]` and
-  exposes it to Lua as `motif.select_info`.
-- **Lua grid build** — `external/script/start.lua` (~line 1587):
-  `start.t_grid[row][col]` with precomputed x/y; built as exactly the grid size.
-- **Drawing** — `start.updateDrawList()`: iterates the grid, caches a
-  `staticDrawList`, rebuilt when `needUpdateDrawList`.
-- **Cursor** — `start.f_cellMovement()` / `f_searchEmptyBoxes()`: clamp + wrap
-  `selX/selY`; cell index = `selX + columns*selY` (`f_selectMenu`).
-- **Slot padding** — `external/script/main.lua`: pads the grid to
-  `rows*columns`.
-- **Go `Select.AddChar`** has no hard cap — extra characters are loaded but
-  never drawn (the limitation being fixed).
+1. **Safety:** record HEAD `6e049ae4`; working tree clean (only untracked
+   `.DS_Store` / `*.old`). Rebase is recoverable via reflog + `fork` remote.
+2. **Rebase** our branch onto `3e9d8f93`:
+   `git rebase --onto 3e9d8f93 f1085032 beterhans-IntelMac-v1`
+   - Git skips the 143 already-upstream commits, replays our 24 unique.
+   - **Drop `6e049ae4`** when the rebase reaches it (`git rebase --skip`).
+   - Resolve conflicts — main surface is **`external/script/start.lua`**
+     (our scrollable select-grid +148/−53 vs upstream rewrite +1115/−641):
+     keep our fork feature, re-apply grid logic onto the new start.lua.
+     Other likely conflicts: `system.go`, `image.go`, `script.go`, `char.go`,
+     `motif.go`, `fightscreen.go`, `render*.go` (Vulkan-Intel fix), build
+     scripts, docs.
+3. **Cherry-pick #4269:** `git cherry-pick 48cf75e1..526915ac`
+   - Base is one day from #4269's parent → mostly clean.
+   - Possible small conflicts in `system.go` / `char.go` / `state_clone.go`
+     (Dec-12-morning commits touched those). Resolve keeping #4269's side.
+4. **Build:** `GOEXPERIMENT=arenas go build -o /dev/null ./src/` (compile
+   check), then `PKG_CONFIG="pkg-config --define-prefix" bash
+   build/build_macos.sh universal --deploy`.
+5. **Test (Arm Mac after `bash sync_to_armgame.sh`):**
+   - MISAKA select screen: palette menu lists group 30200 (36 pals); choosing
+     pal N recolors the anim-0 standing sprite with 30200,N. In-game OK.
+   - A DBFCI char **without** group-1 workaround pals previews its own group.
+   - **Zoom:** the `type = zoom` pin-the-player move still pins correctly
+     (old camera semantics preserved).
+6. **Docs:** update `AGENTS.md` (palette section → upstream #4269 approach;
+   note camera-refactor exclusion + why) and both wiki pages
+   (`IKEMEN-GO Palette System & Group Auto-Detection` → superseded by #4269;
+   `IKEMEN-GO Camera & Zoom` → note fork excludes the refactor).
+7. **Commit & push** to `fork/beterhans-IntelMac-v1`.
 
-Key idea: keep `t_grid` at the **full** size with **absolute** x/y, track a
-**viewport offset** (`scrollRow`/`scrollCol`), draw only the visible window, and
-shift pixel positions by `f_getScrollOffset()`.
+### Step 1 risks
+- start.lua conflict resolution is the bulk of the work; the select-grid is a
+  significant fork feature — re-apply carefully, test scrolling + dummyrow/skiprow.
+- Cherry-pick may conflict in system.go/char.go/state_clone.go (small).
+- After dropping `6e049ae4`, our auto-detection is gone; #4269 requires the
+  def `palN = group, index` entries (already added to MISAKA). Other DBFCI
+  chars may need the same def entries.
 
-## 4. Files to touch
+## 4. Step 2 — camera refactor + zoom formula  (LATER, separate project)
 
-| File | Change |
-|------|--------|
-| `src/motif.go` | add `TotalRows`, `TotalCols`, `Scroll` fields |
-| `external/script/main.lua` | read/normalize totals; pad to total slots; store on `main` |
-| `external/script/start.lua` | scroll state, grid build, draw window, cursor clamp/auto-scroll |
-| `data/ikemen1/system.def` (game folder) | commented example (optional) |
+When convenient, merge the camera refactor and re-derive the zoom formula:
+- Merge upstream (incl. `fef80be9`…`9e075c65`) — removes the permanent
+  camera divergence and picks up upstream camera fixes.
+- Re-derive the pin-the-player formula for the new model:
+  - `pos` is now **screen space** (old `pos·scale` pre-multiply removed).
+  - Ground line is scale-dependent: `groundLevelAt(scl)` /
+    `zoomAnchorCorrection(Scale/BaseScale())` (returns 0 when zoomanchor off —
+    our test case).
+  - New `camerabound`/`stagebound` (default true) clamp pan/scale; can be
+    disabled per-sctrl. Zoom-in is not blocked.
+  - Divisor works out to `camScale = scl·BaseScale() = Scale` (= old CameraZoom).
+- Field-test across stages (16:9 ± stage zoom, 4:3 no-zoom) like the wiki did.
 
----
+**Tradeoff accepted in Step 1:** excluding the refactor = permanent divergence
+on camera/render code; future upstream merges will conflict there. Documented
+in AGENTS.md so it's not re-merged accidentally.
 
-## 5. DONE ✅
-
-**Backups created** (`.old`, index 01):
-- `src/motif.go-01.old`
-- `external/script/start.lua-01.old`, `external/script/main.lua-01.old`
-- `../Ikemen_GO_game/external/script/start.lua-01.old`, `main.lua-01.old`
-
-**`src/motif.go`**
-- Added to `SelectInfoProperties`:
-  - `TotalRows int32` → `ini:"totalrows" default:"0"`
-  - `TotalCols int32` → `ini:"totalcols" default:"0"`
-  - `Scroll string` → `ini:"scroll" default:"none"`
-
-**`external/script/main.lua`**
-- Reads & normalizes `totalrows`/`totalcols`/`scroll`
-  (`selTotalRows`, `selTotalCols`, `selScrollDir`; bad value → `none`).
-- Cell-key mapping during select.def parse uses `selTotalCols`.
-- Padding loop pads to `main.selTotalRows * main.selTotalCols`, with
-  auto-expand when `#t_selGrid` exceeds the configured total.
-- Stores `main.selTotalRows`, `main.selTotalCols`, `main.selScrollDir`.
-
-**`external/script/start.lua`**
-- Scroll state init: `start.selTotalRows`, `start.selTotalCols`,
-  `start.scrollDir`, `start.scrollRow = 0`, `start.scrollCol = 0`.
-- `start.t_grid` built over the full total grid.
-- `start.f_selGrid` cell→col/row mapping uses `start.selTotalCols`.
-- `start.f_cellMovement` + `start.f_searchEmptyBoxes` clamp/wrap against
-  `start.selTotalRows` / `start.selTotalCols`.
-- Added helper `start.f_getScrollOffset()` → current viewport pixel offset
-  (0,0 when not scrolled; derived from the top-left visible cell).
-- `start.f_drawCursor` applies the scroll offset.
-- `start.updateDrawList()` iterates only the visible viewport window and
-  applies the offset (`px`, `py`).
-- `start.f_selectReset` grid rebuild (`i > selTotalCols*row`) and startcell
-  clamps use total dims.
-- Added `start.f_canScroll(axis)` and `start.f_updateScroll()` (keeps every
-  active cursor inside the viewport, pins non-scrolling axes to 0, clamps to
-  `[0, total-visible]`).
-- `start.f_selectScreen` loop calls `f_updateScroll()` at the start of each
-  frame and sets `needUpdateDrawList` when the viewport moves.
-- `start.f_selectReset` resets `scrollRow/scrollCol` and re-runs `f_updateScroll()`.
-- `start.f_selectMenu` cell index now `selX + selTotalCols*selY`.
-- **Lua syntax verified** with `luajit -e "assert(loadfile(...))"` → OK.
-- Game motif `data/ikemen1/system.def` set to `totalcols = 24, scroll = horizontal`
-  for testing (backup `system.def-01.old`).
-
----
-
-## 6. TODO ⬜ (remaining work)
-
-1. ~~`start.f_updateScroll()`~~ ✅ done.
-2. ~~Call sites in `f_selectScreen` / `f_selectReset`~~ ✅ done.
-3. ~~`f_selectMenu` cell formula~~ ✅ done.
-4. ~~Example config~~ ✅ done (test values active).
-5. ~~Lua syntax check~~ ✅ done.
-6. ~~Rebuild binary~~ ✅ done (Intel slice). **Gotcha:** the prebuilt deps'
-   `.pc` files carry a stale `/Users/orion_ai/...` prefix from the machine that
-   built them — build with `PKG_CONFIG="pkg-config --define-prefix"`.
-7. ~~Deploy~~ ✅ done — repo `I.K.E.M.E.N-Go.app` copied to
-   `../Ikemen_GO_game/` (old app saved as `I.K.E.M.E.N-Go.app-old-<stamp>`),
-   edited `start.lua` + `main.lua` copied into the game folder.
-8. **Test** — ⏳ static verified; interactive pending.
-   - Verified: new binary recognises `totalcols`/`scroll`; grid builds to
-     **10 × 24 = 240 cells** (`debug/t_grid.txt`); `t_selGrid` padded to 240;
-     app launches with no Lua errors.
-   - **Pending (user):** run `../Ikemen_GO_game/I.K.E.M.E.N-Go.app` and confirm
-     the cursor auto-scrolls horizontally and reaches all 24 columns.
-   - (Automated key injection was blocked by macOS Accessibility permission.)
-9. **Update** `_agent/2026-12-03_1819.md` with final status.
-
-## 7. Known caveats
-
-- Existing `cell.*-<col>-<row>` projection overrides are keyed by **absolute**
-  grid coordinates. So for the ikemen1 3-D motif:
-  - **horizontal** scroll keeps rows `0..9` constant → projection stays correct;
-  - **vertical** scroll applies row overrides only to absolute rows `0..9`
-    (won't repeat per page) — a motif-side concern.
-- Scrolling follows the active cursor(s); with players on different pages the
-  last-evaluated cursor wins (acceptable for now).
-- Extra characters beyond `totalrows*totalcols` remain unreachable (auto-expand
-  mitigates this for defined slots).
-
-## 8. Rollback
-
-Restore from the `.old` backups (index 01) for `src/motif.go`,
-`external/script/{start,main}.lua` (repo and game folder), then rebuild.
-
----
-
-## 9. Fix (2026-12-03): projection-safe scrolling
-
-**Problem:** when scrolling, the grid sheared/stretched into a stair shape.
-**Cause:** the 3‑D `projection = perspective` transform is **position-dependent**
-— `applyProjection()` (src/render.go) feeds the sprite's screen X (`rcx`) into the
-frustum, so *moving* a cell changes its projected shape. Translating the whole
-grid therefore shears each cell differently.
-
-**Fix:** do **not** move the cells. The visible cells keep a **fixed geometry and
-transform** (based on viewport position); scrolling only changes **which logical
-slot each visible cell shows**.
-- Added `start.t_gridView` (rows×columns) — geometry/transforms from viewport
-  indices `(vc-1, vr-1)`, built once at load.
-- `updateDrawList()` now loops `vr=1..rows, vc=1..columns`, maps each visible
-  cell to logical `(scrollRow+vr, scrollCol+vc)` for its **content**, but uses
-  `t_gridView[vr][vc]` for position and viewport indices for transforms.
-- `f_drawCursor()` maps the cursor's logical `(x,y)` to viewport `(vx,vy)` and
-  uses the same fixed geometry/transforms; returns early if off-viewport.
-- `main.lua`: totals clamped to be ≥ the viewport.
-- `f_getScrollOffset()` is now unused (kept for reference).
-
-Effect: the unscrolled and scrolled grids look **identical in shape**; only the
-characters in the cells change as you scroll — like a paging carousel.
-
----
-
-## 10. Additional fork changes (2026-12-03)
-
-- **`select.def` row keywords** (`external/script/main.lua`):
-  - `dummyrow` — fill the rest of the current row with empty cells (`dummyslot`:
-    cursor can land, background drawn).
-  - `skiprow` — fill the rest of the current row with skipped cells (`skipslot`:
-    cursor can't land, no background).
-  Both place the next character at column 1 of the next row.
-  (Also verified: `dummyslot`, `skipslot`, `randomselect` work; a lone `,` line
-  mis-aligns the character data — don't use it.)
-- **Faster boot with large rosters**: default `[Config] BootLoadingMode = 2`
-  (`src/resources/defaultConfig.ini`). `2` = Immediate (enter menus/select right
-  away and stream portraits/palettes/stage previews in the background), instead
-  of `0` = Off (synchronous portrait load at boot).
-- **Versioned macOS bundle**: `Makefile` + `build/build_macos.sh` set the app
-  bundle `Info.plist` version from `APP_VERSION`.
-- **Tooling/docs**: `sync_to_armgame.sh` ("update main ArmMac" incremental sync),
-  `AGENTS.md`, and the README "Fork features" section.
-
-Built & stored as **1.0-b1** (universal) and synced to the Arm Mac game folder.
+## 5. Verification checklist (Step 1)
+- [ ] Rebase completes; `6e049ae4` dropped; 24→23 unique commits + #4269's 11.
+- [ ] `go build` clean.
+- [ ] Universal app builds + deploys.
+- [ ] MISAKA select palette menu = 36 pals (30200), preview recolors.
+- [ ] DBFCI char w/o group-1 previews own group.
+- [ ] In-game palettes correct.
+- [ ] Zoom pin-the-player still works.
+- [ ] Select-grid scroll + dummyrow/skiprow still work.
+- [ ] Synced to Arm Mac; AGENTS.md + wikis updated; pushed to fork.
